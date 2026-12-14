@@ -37,8 +37,10 @@ class Plays(Protocol):
     def keeps(self, line: str) -> bool:
         """Whether a line of build output is one a *quiet* build still shows —
         the errors worth stopping on, out of the thousands of lines of compiler
-        chatter. The studio streams `make` output and asks this per line, so
-        which lines are noise stays the engine's to know."""
+        chatter. The studio streams `make` output and asks this once per line, in
+        order, for one build at a time, so which lines are noise stays the
+        engine's to know, and an implementation may keep state across the lines
+        of a build (a diagnostic's detail goes with its header)."""
 
     def build(self, log: Callable[[str], None], *,
               target: str | None = None, jobs: int | None = None,
