@@ -9,7 +9,7 @@ standard library.
 
 from __future__ import annotations
 
-from pret_toolkit.asmedit.macroline import MacroLine
+from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 
 from .contract import (
     ADD, Action, ActionError, Attributes, BLOCKS, BLOCK_SECTIONS, Blocks,

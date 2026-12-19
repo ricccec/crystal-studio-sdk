@@ -18,11 +18,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import crystal_studio_sdk  # noqa: E402
 import crystal_studio_sdk.contract  # noqa: E402
-import pret_toolkit.asmedit.macroline  # noqa: E402
+import pret_toolkit.asmedit.linemodel.macro_calls.macro_line  # noqa: E402
 
 SDK: ModuleType = crystal_studio_sdk
 CONTRACT: ModuleType = crystal_studio_sdk.contract
-MACROLINE_MODULE: ModuleType = pret_toolkit.asmedit.macroline
+MACROLINE_MODULE: ModuleType = pret_toolkit.asmedit.linemodel.macro_calls.macro_line
 
 _failures: int = 0
 
