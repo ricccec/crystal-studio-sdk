@@ -1,0 +1,34 @@
+"""Everything an adapter author imports, from one package.
+
+`crystal_studio_sdk` re-exports the whole contract (`crystal_studio_sdk.contract`)
+and the toolkit's `MacroLine`, so an adapter written with the SDK imports its
+names from here. An adapter written without the SDK depends on
+`crystal_studio_sdk.contract` alone, which imports only the toolkit and the
+standard library.
+"""
+
+from __future__ import annotations
+
+from pret_toolkit.asmedit.macroline import MacroLine
+
+from .contract import (
+    ADD, Action, ActionError, Attributes, BLOCKS, BLOCK_SECTIONS, Blocks,
+    CLASSES, DIRECTIONS, Diagnostic, FACINGS, FISHGROUPS, FLAGS, Field,
+    GROUPS, Hack, ITEMS, LANDMARKS, Link, Lints, MAPS, MOVEMENTS, MUSIC,
+    MapTables, Measured, Measures, Npc, PALETTES, PARTIES, PERMISSIONS,
+    PlayError, Plays, Prop, Reads, Ref, Refused, Result, Rgb, Roof,
+    SCRIPT_SECTIONS, SIGNS, SPRITES, Severity, Signpost, Sketch, Sketches,
+    Swatch, TILESETS, TIMES, TMHMS, TREES, TextPreview, TextRef, Trainer,
+    Trigger, UNSAID, Unreadable, Warp, WildMon, Writes, add_ref)
+
+__all__ = ["ADD", "Action", "ActionError", "Attributes", "BLOCKS",
+           "BLOCK_SECTIONS", "Blocks", "CLASSES", "DIRECTIONS", "Diagnostic",
+           "FACINGS", "FISHGROUPS", "FLAGS", "Field", "GROUPS", "Hack",
+           "ITEMS", "LANDMARKS", "Link", "Lints", "MAPS", "MOVEMENTS",
+           "MUSIC", "MacroLine", "MapTables", "Measured", "Measures", "Npc",
+           "PALETTES", "PARTIES", "PERMISSIONS", "PlayError", "Plays",
+           "Prop", "Reads", "Ref", "Refused", "Result", "Rgb", "Roof",
+           "SCRIPT_SECTIONS", "SIGNS", "SPRITES", "Severity", "Signpost",
+           "Sketch", "Sketches", "Swatch", "TILESETS", "TIMES", "TMHMS",
+           "TREES", "TextPreview", "TextRef", "Trainer", "Trigger", "UNSAID",
+           "Unreadable", "Warp", "WildMon", "Writes", "add_ref"]

@@ -1,15 +1,15 @@
-# crystal-studio-api
+# crystal-studio-sdk
 
 **Write a [Crystal Studio](https://github.com/ricccec/crystal-studio) plugin for your own Pokémon Gen-2 hack.**
 
-Crystal Studio is a terminal IDE for [pret](https://github.com/pret)-style disassemblies built with [RGBDS](https://github.com/gbdev/rgbds). This package is the contract between the IDE and a disassembly repo: implement it in an adapter, and the IDE can work with your custom hack codebase without being forked or patched:
+Crystal Studio is a terminal IDE for [pret](https://github.com/pret)-style disassemblies built with [RGBDS](https://github.com/gbdev/rgbds). This package is the SDK for an adapter. Its `contract` subpackage is the contract between the IDE and a disassembly repo, the part an adapter written without the SDK depends on alone: implement it in an adapter, and the IDE can work with your custom hack codebase without being forked or patched:
 
 ```text
                          Crystal Studio
                             (the IDE)
                                 │
                                 ▼
-                       crystal-studio-api
+                       crystal-studio-sdk
                                 ▲
         ┌───────────────┬───────┴───────┬───────────────┐
         │               │               │               │
@@ -17,19 +17,19 @@ Crystal Studio is a terminal IDE for [pret](https://github.com/pret)-style disas
   (pokecrystal)    (Polished)
 ```
 
-This page is for adapter authors. To use Crystal Studio, see [its README](https://github.com/ricccec/crystal-studio). To work on the API's own source, see [CONTRIBUTING.md](CONTRIBUTING.md).
+This page is for adapter authors. To use Crystal Studio, see [its README](https://github.com/ricccec/crystal-studio). To work on the SDK's own source, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## AI disclosure
 
-crystal-studio-api was developed with substantial assistance from AI coding agents, with humans leading the ideas, architecture, design decisions, testing, and debugging.
+crystal-studio-sdk was developed with substantial assistance from AI coding agents, with humans leading the ideas, architecture, design decisions, testing, and debugging.
 
-We say this openly because AI assistance fundamentally shaped how the project was built. If you're not comfortable using AI-developed software, crystal-studio-api might not be for you.
+We say this openly because AI assistance fundamentally shaped how the project was built. If you're not comfortable using AI-developed software, crystal-studio-sdk might not be for you.
 
 ## Installation
 
 ```bash
 pip install git+https://github.com/ricccec/pret-toolkit \
-            git+https://github.com/ricccec/crystal-studio-api
+            git+https://github.com/ricccec/crystal-studio-sdk
 ```
 
 **Requirements:** Python 3.11 or newer. The only dependency is [pret-toolkit](https://github.com/ricccec/pret-toolkit).
@@ -40,7 +40,7 @@ The package is not on PyPI yet. Naming every dependency by URL in one command is
 
 ## What's in the API
 
-The API is deliberately small and self-contained. Its docstrings are the reference, and the [package docstring](src/crystal_studio_api/__init__.py) is the place to start.
+The contract is deliberately small and self-contained. Its docstrings are the reference, and the [package docstring](src/crystal_studio_sdk/contract/__init__.py) is the place to start.
 
 The API is built around three parts:
 - **The mount** is the API's only runtime component. It allows Crystal Studio to discover installed adapters and select the one that recognizes the hack repo being opened.
@@ -51,25 +51,25 @@ The API is built around three parts:
 
 | Capability | Protocol | When it's absent, the IDE has… |
 |---|---|---|
-| Read the hack repo (**required**) | [`Reads`](src/crystal_studio_api/reads.py): nine questions, from `maps()` to `texts()` | nothing to open |
-| Measure text in tiles | [`Measures`](src/crystal_studio_api/reads.py) | no tile ruler under the text box |
-| Edit the hack repo | [`Writes`](src/crystal_studio_api/writes.py) | no edit forms: the repo opens read-only |
-| Lint the hack repo | [`Lints`](src/crystal_studio_api/lints.py) | no lint panel |
-| Build and boot the ROM | [`Plays`](src/crystal_studio_api/plays.py) | no boot key |
+| Read the hack repo (**required**) | [`Reads`](src/crystal_studio_sdk/contract/reads.py): nine questions, from `maps()` to `texts()` | nothing to open |
+| Measure text in tiles | [`Measures`](src/crystal_studio_sdk/contract/reads.py) | no tile ruler under the text box |
+| Edit the hack repo | [`Writes`](src/crystal_studio_sdk/contract/writes.py) | no edit forms: the repo opens read-only |
+| Lint the hack repo | [`Lints`](src/crystal_studio_sdk/contract/lints.py) | no lint panel |
+| Build and boot the ROM | [`Plays`](src/crystal_studio_sdk/contract/plays.py) | no boot key |
 
 ### Records are the nouns: what a Gen-2 map is made of
 
 | Module | Records |
 |---|---|
-| [`events`](src/crystal_studio_api/events.py) | The six lists of things standing on a map: `Npc`, `Trainer`, `Prop`, `Signpost`, `Warp`, `Trigger`, held together in `MapTables` |
-| [`attributes`](src/crystal_studio_api/attributes.py) | The header (`Attributes`), its edges (`Link`), and the roof its group loads (`Roof`) |
-| [`blocks`](src/crystal_studio_api/blocks.py) | The map's shape (`Blocks`), and a not-yet-created one (`Sketch`) |
-| [`wild`](src/crystal_studio_api/wild.py) | Encounters (`WildMon`) |
-| [`dialogue`](src/crystal_studio_api/dialogue.py) | The map's text (`TextRef`), and how it measures in tiles (`TextPreview`, `Measured`) |
-| [`ref`](src/crystal_studio_api/ref.py) | `Ref`, the opaque handle that names any one of the above |
-| [`action`](src/crystal_studio_api/action.py), [`diagnostic`](src/crystal_studio_api/diagnostic.py) | A staged change and the form fields it declares (`Action`, `Field`), and a lint finding (`Diagnostic`) |
+| [`events`](src/crystal_studio_sdk/contract/events.py) | The six lists of things standing on a map: `Npc`, `Trainer`, `Prop`, `Signpost`, `Warp`, `Trigger`, held together in `MapTables` |
+| [`attributes`](src/crystal_studio_sdk/contract/attributes.py) | The header (`Attributes`), its edges (`Link`), and the roof its group loads (`Roof`) |
+| [`blocks`](src/crystal_studio_sdk/contract/blocks.py) | The map's shape (`Blocks`), and a not-yet-created one (`Sketch`) |
+| [`wild`](src/crystal_studio_sdk/contract/wild.py) | Encounters (`WildMon`) |
+| [`dialogue`](src/crystal_studio_sdk/contract/dialogue.py) | The map's text (`TextRef`), and how it measures in tiles (`TextPreview`, `Measured`) |
+| [`ref`](src/crystal_studio_sdk/contract/ref.py) | `Ref`, the opaque handle that names any one of the above |
+| [`action`](src/crystal_studio_sdk/contract/action.py), [`diagnostic`](src/crystal_studio_sdk/contract/diagnostic.py) | A staged change and the form fields it declares (`Action`, `Field`), and a lint finding (`Diagnostic`) |
 
-> **Missing capabilities degrade to absence:** Each adapter declares what it can do in one [`Hack`](src/crystal_studio_api/hack.py) record. A capability it leaves out is simply **absent** in Crystal Studio: it never crashes the IDE.
+> **Missing capabilities degrade to absence:** Each adapter declares what it can do in one [`Hack`](src/crystal_studio_sdk/contract/hack.py) record. A capability it leaves out is simply **absent** in Crystal Studio: it never crashes the IDE.
 
 ## Writing an adapter
 

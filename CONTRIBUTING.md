@@ -1,4 +1,4 @@
-# Contributing to crystal-studio-api
+# Contributing to crystal-studio-sdk
 
 This page is for working on the API's own source. To write an adapter *against*
 the API, see [docs/writing-an-adapter.md](docs/writing-an-adapter.md) instead.
@@ -8,7 +8,7 @@ the API, see [docs/writing-an-adapter.md](docs/writing-an-adapter.md) instead.
 Clone the repository:
 
 ```bash
-git clone https://github.com/ricccec/crystal-studio-api
+git clone https://github.com/ricccec/crystal-studio-sdk
 ```
 
 Then install it in editable mode, with the optional static-check tools enabled.
@@ -16,7 +16,7 @@ Also install `pret-toolkit` and `crystal-studio`, naming them by URL, because
 neither is on PyPI:
 
 ```bash
-cd crystal-studio-api
+cd crystal-studio-sdk
 python3 -m venv .venv && . .venv/bin/activate
 pip install git+https://github.com/ricccec/pret-toolkit \
             git+https://github.com/ricccec/crystal-studio \

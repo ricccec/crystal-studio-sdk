@@ -19,7 +19,7 @@ If you do need one, **an adapter is just an ordinary Python distribution**. It n
 ```toml
 # pyproject.toml
 [project]
-dependencies = ["crystal-studio-api"]
+dependencies = ["crystal-studio-sdk"]
 
 [project.entry-points."crystal_studio.plugins"]
 mygame = "mygame.claim"
@@ -39,8 +39,8 @@ The module the entry point names exposes `claims(root)`. Given the root of a hac
 # mygame/claim.py
 from pathlib import Path
 
-from crystal_studio_api import Hack
-from crystal_studio_api.mount import NearMiss
+from crystal_studio_sdk.contract import Hack
+from crystal_studio_sdk.contract.mount import NearMiss
 
 from mygame.read import Reader
 
@@ -68,7 +68,7 @@ An adapter that raises inside `claims` is reported as a near-miss. It can't take
 # mygame/read.py
 from pathlib import Path
 
-from crystal_studio_api import (Attributes, Blocks, Link, MapTables, Roof,
+from crystal_studio_sdk.contract import (Attributes, Blocks, Link, MapTables, Roof,
                                 TextRef, Unreadable, WildMon)
 
 
@@ -106,7 +106,7 @@ class Reader:
 
 This is a skeleton, not a reader: it lists one map and says honestly that it can't read it yet. When a map can't be read, raise `Unreadable` with the reason, and don't return empty tables. The IDE shows the message in place of the tables, but an empty list would claim the map has nothing on it.
 
-Each method's docstring in [`reads.py`](../src/crystal_studio_api/reads.py) says what it must answer.
+Each method's docstring in [`reads.py`](../src/crystal_studio_sdk/contract/reads.py) says what it must answer.
 
 ## Adding capabilities
 
@@ -122,11 +122,11 @@ For complete adapters, read the `claim.py` of the three that exist: [vanilla](ht
 
 ## Checking your adapter
 
-You can import [`conformance.check_protocol`](../src/crystal_studio_api/conformance.py) to check each part of your adapter against its protocol without Crystal Studio:
+You can import [`conformance.check_protocol`](../src/crystal_studio_sdk/contract/conformance.py) to check each part of your adapter against its protocol without Crystal Studio:
 
 ```python
-from crystal_studio_api import Reads
-from crystal_studio_api.conformance import check_protocol
+from crystal_studio_sdk.contract import Reads
+from crystal_studio_sdk.contract.conformance import check_protocol
 
 problems = check_protocol(MyReader(root), Reads)
 assert not problems, problems
@@ -134,7 +134,7 @@ assert not problems, problems
 
 It compares **signatures**, not just method names. `isinstance` against a `runtime_checkable` protocol would pass an adapter that renamed a parameter, which then fails at whichever pane asks the question.
 
-Return annotations are deliberately not compared; the [module docstring](../src/crystal_studio_api/conformance.py) says why. Check the returned records by calling the methods on a real repo.
+Return annotations are deliberately not compared; the [module docstring](../src/crystal_studio_sdk/contract/conformance.py) says why. Check the returned records by calling the methods on a real repo.
 
 ## Trying it without reinstalling
 

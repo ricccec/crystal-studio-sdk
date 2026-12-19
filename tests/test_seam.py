@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One battery, every adapter — the conformance test for `crystal_studio_api`.
+"""One battery, every adapter — the conformance test for `crystal_studio_sdk.contract`.
 
 An adapter's own tests ask its own tree its own questions, and any overlap
 between two adapters' tests is a coincidence that no failure would ever report.
@@ -48,10 +48,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.shared import paths  # noqa: E402
-from crystal_studio_api import mount as m  # noqa: E402
-import crystal_studio_api as seam  # noqa: E402
-import crystal_studio_api as contract  # noqa: E402
-from crystal_studio_api import conformance  # noqa: E402
+from crystal_studio_sdk.contract import mount as m  # noqa: E402
+import crystal_studio_sdk.contract as seam  # noqa: E402
+import crystal_studio_sdk.contract as contract  # noqa: E402
+from crystal_studio_sdk.contract import conformance  # noqa: E402
 
 def pret_trees() -> list[Path]:
     """Every pret tree on this machine, where a checkout is looked for.

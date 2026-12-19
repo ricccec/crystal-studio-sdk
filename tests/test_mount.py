@@ -27,9 +27,9 @@ from typing import Any, Callable, Generator, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from crystal_studio_api import mount as m  # noqa: E402
-from crystal_studio_api.hack import Hack  # noqa: E402
-from crystal_studio_api.mount import NearMiss, UnknownTree  # noqa: E402
+from crystal_studio_sdk.contract import mount as m  # noqa: E402
+from crystal_studio_sdk.contract.hack import Hack  # noqa: E402
+from crystal_studio_sdk.contract.mount import NearMiss, UnknownTree  # noqa: E402
 
 PLUGIN_GROUP = "crystal_studio.plugins"
 TOUCHED_MODULE = "fake_touched_log"
@@ -125,8 +125,8 @@ def write_hack_path_adapter(folder: Path, name: str, answer: str) -> Path:
     adapter_dir.mkdir()
     source: str = (
         f"import {TOUCHED_MODULE}\n"
-        "from crystal_studio_api.hack import Hack\n"
-        "from crystal_studio_api.mount import NearMiss\n"
+        "from crystal_studio_sdk.contract.hack import Hack\n"
+        "from crystal_studio_sdk.contract.mount import NearMiss\n"
         "def claims(root):\n"
         f"    {TOUCHED_MODULE}.TOUCHED.append('{name}-path')\n"
         f"    return {answer}\n")

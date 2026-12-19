@@ -53,9 +53,9 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent.parent / "src"
 sys.path.insert(0, str(SRC))
 
-import crystal_studio_api as contract  # noqa: E402
+import crystal_studio_sdk.contract as contract  # noqa: E402
 
-CONTRACT = SRC / "crystal_studio_api"
+CONTRACT = SRC / "crystal_studio_sdk" / "contract"
 
 #: The one part of the toolkit the contract may reach for. A coordinate tile, a
 #: colour and an Edit are Gen-2 facts that already live there, and the toolkit
@@ -65,8 +65,13 @@ ALLOWED_TOOLKIT = "pret_toolkit.shared"
 #: The packages above the contract: the IDE, and the adapter that ships alone.
 ABOVE = ("crystal_studio", "pokeprism_devtools")
 
+#: What importing the SDK's top brings along: it re-exports the toolkit's macro
+#: line, so the runtime probe tolerates that one package. The static check still
+#: forbids the contract itself from naming it.
+LOADED_BY_SDK_TOP = "pret_toolkit.asmedit"
+
 #: What a relative import that climbs out of the package is recorded as.
-ESCAPED = "<above crystal_studio_api>"
+ESCAPED = "<above crystal_studio_sdk.contract>"
 
 
 def is_forbidden(name: str) -> bool:
@@ -98,7 +103,7 @@ def check(label: str, cond: bool, detail: str = "") -> None:
 
 def imported_names(path: Path) -> list[str]:
     """Every module this file names in an import, relative ones resolved inside
-    `crystal_studio_api` — or recorded as escaping it.
+    `crystal_studio_sdk.contract` — or recorded as escaping it.
 
     Walks the whole tree rather than the top level, so an import inside a
     `TYPE_CHECKING` block or inside a function is counted. Those are the ones
@@ -109,13 +114,13 @@ def imported_names(path: Path) -> list[str]:
 
 
 def names_in_source(source: str) -> list[str]:
-    names = []
+    names: list[str] = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.ImportFrom):
             if node.level > 1:
                 names.append(ESCAPED)
             elif node.level:
-                names.append("crystal_studio_api" + (f".{node.module}" if node.module else ""))
+                names.append("crystal_studio_sdk.contract" + (f".{node.module}" if node.module else ""))
             else:
                 names.append(node.module or "")
         elif isinstance(node, ast.Import):
@@ -150,7 +155,7 @@ def test_the_contract_names_nothing_above_itself() -> list[Path]:
 
 _PROBE = (
     "import sys; sys.path.insert(0, {src!r});"
-    "import crystal_studio_api;"
+    "import crystal_studio_sdk.contract;"
     "print(','.join(sorted(m for m in sys.modules"
     " if m.split('.')[0] in ('textual', 'pret_toolkit', 'crystal_studio',"
     " 'pokeprism_devtools'))))"
@@ -158,7 +163,7 @@ _PROBE = (
 
 
 def loaded_by_importing_contract() -> set[str]:
-    """The modules a bare `import crystal_studio_api` leaves behind.
+    """The modules a bare `import crystal_studio_sdk.contract` leaves behind.
 
     A subprocess, because this test's own imports have already loaded half the
     repo — asking `sys.modules` in *this* interpreter would answer about the test
@@ -173,7 +178,9 @@ def test_importing_it_loads_nothing_else() -> None:
     print("\nimporting the contract loads no IDE, no adapter, no widget library")
     loaded = loaded_by_importing_contract()
     strays = {m for m in loaded
-              if m.split(".")[0] == "textual" or is_forbidden(m)}
+              if m.split(".")[0] == "textual" or (
+                  is_forbidden(m) and not (m == LOADED_BY_SDK_TOP
+                                           or m.startswith(LOADED_BY_SDK_TOP + ".")))}
     check("nothing above the contract comes with it", not strays,
           ", ".join(sorted(strays)))
     check("pret_toolkit.shared does come with it — the dependency is real, not theoretical",
@@ -239,9 +246,10 @@ def test_falsified(mods: list[Path]) -> None:
     #
     #     The stray is a part of the toolkit the contract may not reach, which
     #     is installed wherever the contract is, so this half runs in every clone.
-    stray = "pret_toolkit.asmedit"
+    stray = "pret_toolkit.usage"
     probe = _PROBE.format(src=str(SRC)).replace(
-        "import crystal_studio_api;", f"import crystal_studio_api, {stray};")
+        "import crystal_studio_sdk.contract;",
+        f"import crystal_studio_sdk.contract, {stray};")
     out = subprocess.run([sys.executable, "-c", probe],
                          capture_output=True, text=True, check=True)
     seen = {m for m in out.stdout.strip().split(",") if m}
