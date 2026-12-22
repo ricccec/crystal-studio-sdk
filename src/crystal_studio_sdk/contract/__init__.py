@@ -36,6 +36,7 @@ from .dialogue import Measured, TextPreview, TextRef
 from .events import MapTables, Npc, Prop, Signpost, Trainer, Trigger, Warp
 from .hack import Hack
 from .lints import Lints
+from .names import MapLabel
 from .plays import PlayError, Plays
 from .reads import Measures, Reads, Sketches, Unreadable
 from .ref import ADD, Ref, add_ref
@@ -44,13 +45,12 @@ from .writes import Refused, Writes
 
 __all__ = ["ADD", "Action", "ActionError", "Attributes", "BLOCKS",
            "BLOCK_SECTIONS", "Blocks", "CLASSES", "DIRECTIONS", "Diagnostic",
-           "FACINGS", "FISHGROUPS", "FLAGS", "Field", "GROUPS", "Hack", "ITEMS",
-           "LANDMARKS", "Link", "Lints", "MAPS", "MOVEMENTS", "MUSIC",
-           "MapTables", "Measured", "Measures", "Npc", "PALETTES", "PARTIES",
-           "PERMISSIONS", "PlayError", "Plays", "Prop", "Reads", "Ref",
-           "Refused", "Result", "Rgb", "Roof", "SCRIPT_SECTIONS", "SIGNS",
-           "SPRITES", "Severity", "Signpost", "Sketch", "Sketches", "Swatch",
-           "TILESETS", "TIMES", "TMHMS", "TREES", "TextPreview", "TextRef",
-           "UNSAID",
-           "Trainer", "Trigger", "Unreadable", "Warp", "WildMon", "Writes",
-           "add_ref"]
+           "FACINGS", "FISHGROUPS", "FLAGS", "Field", "GROUPS", "Hack",
+           "ITEMS", "LANDMARKS", "Link", "Lints", "MAPS", "MOVEMENTS", "MUSIC",
+           "MapLabel", "MapTables", "Measured", "Measures", "Npc", "PALETTES",
+           "PARTIES", "PERMISSIONS", "PlayError", "Plays", "Prop", "Reads",
+           "Ref", "Refused", "Result", "Rgb", "Roof", "SCRIPT_SECTIONS",
+           "SIGNS", "SPRITES", "Severity", "Signpost", "Sketch", "Sketches",
+           "Swatch", "TILESETS", "TIMES", "TMHMS", "TREES", "TextPreview",
+           "TextRef", "UNSAID", "Trainer", "Trigger", "Unreadable", "Warp",
+           "WildMon", "Writes", "add_ref"]

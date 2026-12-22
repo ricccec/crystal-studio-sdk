@@ -1,0 +1,54 @@
+"""What a mapping reads for one entity, and what it must offer to read and write it."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Protocol
+
+from pret_toolkit.asmedit.linemodel.file_text import AsmPath
+from pret_toolkit.asmedit.linemodel.line import LineId
+from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
+from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues
+from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
+from pret_toolkit.asmedit.linemodel.patches import TextPatch
+
+from ..contract.names import MapLabel
+from .parsed_tree import ParsedTree
+
+
+@dataclass(frozen=True)
+class MappedFields:
+    """One entity's share of one mapping."""
+
+    map: MapLabel
+    path: AsmPath
+    line: LineId                              # the entry's line: its identity
+    values: FieldValues                       # what it stands for: written, fixed and default
+    spans: Mapping[FieldName, Span]           # the written ones
+    variant: MacroLine | None                 # the shape it was read as
+    problem: str = ""                         # non-empty: unreadable, values and spans empty
+
+
+@dataclass(frozen=True)
+class FilePatch:
+    path: AsmPath
+    patch: TextPatch
+
+
+class MappingRefused(ValueError):
+    """A change a mapping will not make."""
+
+
+class EntityFieldMapping(Protocol):
+    def list_mapped_fields(self) -> frozenset[FieldName]: ...
+
+    def read_entries(self, files: ParsedTree, map: MapLabel) -> list[MappedFields]: ...
+
+    def patch_to_add(self, files: ParsedTree, map: MapLabel,
+                     values: FieldValues) -> list[FilePatch]: ...
+
+    def patch_to_change(self, files: ParsedTree, entry: MappedFields,
+                        changed: FieldValues) -> list[FilePatch]: ...
+
+    def patch_to_remove(self, files: ParsedTree, entry: MappedFields) -> list[FilePatch]: ...

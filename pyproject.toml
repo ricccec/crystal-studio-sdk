@@ -30,5 +30,13 @@ checks = ["pyflakes", "mypy"]
 url = "https://github.com/pret/pokecrystal"
 commit = "31880ea20ea44f79ebd459b1e735ae1f15db1671"
 
+[tool.pret-test.upstreams.polishedcrystal]
+url = "https://github.com/Rangi42/polishedcrystal"
+commit = "a79dd2a36d00449b4961a119a1098e3aa318364f"
+
+[tool.pret-test.upstreams.pokeprism]
+url = "https://github.com/ricccec/pokeprism"
+commit = "aafe54a25df4a727a2a6368a4843165cd82649e8"
+
 [tool.mypy]
 files = ["src"]

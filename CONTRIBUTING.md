@@ -42,8 +42,10 @@ pret-test --checks      # only the static checks
 pret-test --worktree    # the tests against your own checkouts, edits and all
 ```
 
-The tests pin one disassembly tree, [pret/pokecrystal](https://github.com/pret/pokecrystal)
-at `31880ea`, in `pyproject.toml` under `[tool.pret-test.upstreams]`.
+The tests pin three disassembly trees, [pret/pokecrystal](https://github.com/pret/pokecrystal)
+at `31880ea`, [Polished Crystal](https://github.com/Rangi42/polishedcrystal) at `a79dd2a` and
+[pokeprism](https://github.com/ricccec/pokeprism) at `aafe54a`, in `pyproject.toml` under
+`[tool.pret-test.upstreams]`.
 
 ## Before you open a pull request
 
