@@ -24,8 +24,7 @@ from pret_toolkit.asmedit.linemodel.patches import (
 )
 
 from ..mapping import FilePatch, MappedFields, MappingRefused
-from .head_values import HeadValue, compute_moved_head_args
-from .row_edits import (
+from ..rows.row_edits import (
     build_file_patches,
     find_editable_line,
     find_indent,
@@ -33,6 +32,7 @@ from .row_edits import (
     refuse_labelled_removal,
     strip_values,
 )
+from .head_values import HeadValue, compute_moved_head_args
 from .row_order import RowOrder, find_ordered_position, stand_in_order
 
 #: The values the readable rows of a list will hold once an edit is made.

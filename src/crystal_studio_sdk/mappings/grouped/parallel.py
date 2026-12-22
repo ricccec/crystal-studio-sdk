@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues
 from pret_toolkit.asmedit.linemodel.macro_calls.pattern import parse_pattern
 
@@ -14,8 +13,8 @@ from ...contract.names import MapLabel
 from ..mapping import MAP_FIELD, EntityFieldMapping, FilePatch, MappedFields
 from ..parsed_tree import ParsedTree
 from ..rows.row_reader import RowReader, list_shape_fields
-from .paired_rows import (GROUP_FIELD, GroupPair, NamedRow, build_pair_entry, find_named_row,
-                          pair_groups)
+from .paired_rows import (GROUP_FIELD, GroupPair, NamedRow, build_pair_entry, build_row_reader,
+                          find_named_row, pair_groups)
 from .row_groups import RowGroups
 
 
@@ -44,9 +43,9 @@ class Parallel(EntityFieldMapping):
 
     def read_entries(self, files: ParsedTree, map: MapLabel) -> list[MappedFields]:
         pairs: tuple[GroupPair, ...] = pair_groups(files, self.by_position, self.by_label)
-        label_reader: RowReader = _build_row_reader(self.by_label, map)
+        label_reader: RowReader = build_row_reader(self.by_label, map)
         named: NamedRow = find_named_row(label_reader, pairs)
-        position_reader: RowReader = _build_row_reader(self.by_position, map)
+        position_reader: RowReader = build_row_reader(self.by_position, map)
         entry: MappedFields = build_pair_entry(position_reader, named)
         return [entry]
 
@@ -60,8 +59,3 @@ class Parallel(EntityFieldMapping):
 
     def patch_to_remove(self, files: ParsedTree, entry: MappedFields) -> list[FilePatch]:
         raise NotImplementedError
-
-
-def _build_row_reader(listing: RowGroups, map: MapLabel) -> RowReader:
-    path: AsmPath = AsmPath(listing.file)
-    return RowReader(path, map, (listing.row,), (), ())

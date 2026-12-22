@@ -14,14 +14,14 @@ from pret_toolkit.asmedit.linemodel.patches import InsertLinesAfter, RemoveLine,
 
 from ...contract.names import MapLabel
 from ..mapping import MAP_FIELD, FilePatch, MappedFields, MappingRefused
-from .list_block import HeadLine, list_block_lines, read_head_lines, select_lines_naming_map
-from .row_edits import (
+from ..rows.row_edits import (
     build_file_patches,
     find_editable_line,
     find_indent,
     patch_row_args,
     refuse_labelled_removal,
 )
+from .list_block import HeadLine, list_block_lines, read_head_lines, select_lines_naming_map
 
 
 @dataclass(frozen=True)
