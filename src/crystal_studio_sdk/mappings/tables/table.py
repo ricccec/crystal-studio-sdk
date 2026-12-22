@@ -19,7 +19,7 @@ from pret_toolkit.asmedit.linemodel.macro_calls.pattern import parse_pattern
 from ...contract.names import MapLabel
 from ..mapping import EntityFieldMapping, FilePatch, MappedFields
 from ..parsed_tree import ParsedTree
-from .entries import RowReader
+from ..rows.row_reader import RowReader
 from .head_edits import HeadEditor
 from .head_values import HeadValue
 from .list_block import find_head_line, list_block_lines

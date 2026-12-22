@@ -18,7 +18,7 @@ from pret_toolkit.asmedit.linemodel.macro_calls.variants import MacroVariants, V
 from ...contract.names import MapLabel
 from ...contract.reads import Unreadable
 from ..mapping import MappedFields
-from .list_block import find_line_word
+from .row_lines import find_line_word
 
 
 @dataclass(frozen=True)

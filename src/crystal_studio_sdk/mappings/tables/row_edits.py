@@ -13,7 +13,7 @@ from pret_toolkit.asmedit.linemodel.macro_calls.variants import MacroVariants, V
 from pret_toolkit.asmedit.linemodel.patches import ReplaceColumns, TextPatch
 
 from ..mapping import FilePatch, MappedFields, MappingRefused
-from .list_block import opens_with_label
+from ..rows.row_lines import opens_with_label
 
 
 def find_editable_line(asm_file: AsmFile, entry: MappedFields) -> Line:
