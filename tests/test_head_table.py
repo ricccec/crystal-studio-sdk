@@ -13,11 +13,7 @@ Patches are applied to the held versions only: no pinned tree is written to.
 
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
-A test of behaviour that is not built yet is a strict expected failure: it must fail on its
-own assertion, and a marked test that passes fails the file.
-
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_head_table.py              # markers honoured
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_head_table.py --runxfail   # markers ignored
+    PYTHONDONTWRITEBYTECODE=1 python tests/test_head_table.py
 """
 
 from __future__ import annotations
@@ -68,8 +64,6 @@ PRISM_HEADS: Table = _declarations.PRISM_HEADS
 TestFn = Callable[[], None]
 Result = TypeVar("Result")
 
-_EXPECTED_FAILURES: dict[str, str] = {}
-
 SAMPLE_SIZE: int = 3
 
 VANILLA_HEAD_COUNT: int = 388
@@ -79,13 +73,6 @@ PRISM_HEAD_COUNT: int = 450
 VANILLA_HEADS_WITH_LINES_BELOW: int = 68
 POLISHED_HEADS_WITH_LINES_BELOW: int = 106
 PRISM_HEADS_WITH_LINES_BELOW: int = 57
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
 
 
 def need(condition: bool, message: str) -> None:
@@ -212,7 +199,6 @@ def need_removal_refused_naming_a_line(map: MapLabel, numbers: tuple[int, ...],
 
 # ------------------------------------------------------- what the entry holds
 
-@expected_failure("a list with no rows maps the fields of its head, the fixed ones included")
 def test_a_list_with_no_rows_maps_the_fields_of_its_head() -> None:
     fixed: dict[FieldName, SourceText] = named(kind="PLAIN")
     head: MacroLine = MacroLine("map_head {label}, {border}", fixed=fixed)
@@ -222,7 +208,6 @@ def test_a_list_with_no_rows_maps_the_fields_of_its_head() -> None:
     need(found == wanted, f"mapped fields {sorted(found)}, expected {sorted(wanted)}")
 
 
-@expected_failure("the head line is the one entry, with its values, spans and pattern")
 def test_the_head_is_the_one_entry_with_its_values_and_spans() -> None:
     lines: tuple[str, ...] = (GLADE_HEAD, "\tlink north, AAA", "",
                               "\tmap_head Grove, GROVE,  $01 ; the grove", "\tlink south, BBB")
@@ -243,7 +228,6 @@ def test_the_head_is_the_one_entry_with_its_values_and_spans() -> None:
     need(not elsewhere, f"spans off the entry's line: {elsewhere}")
 
 
-@expected_failure("a list found after a label reads the head there, whatever map it names")
 def test_the_entry_of_a_list_found_after_a_label_is_the_head_after_it() -> None:
     table: Table = replace(HEADS, after_label="{label}_Heads")
     with load_heads(GROVE_HEAD, "Grove_Heads:", GLADE_HEAD) as tree:
@@ -254,7 +238,6 @@ def test_the_entry_of_a_list_found_after_a_label_is_the_head_after_it() -> None:
 
 # ----------------------------------------------------------- changing a head
 
-@expected_failure("changing one field replaces that argument and keeps the rest of the line")
 def test_a_change_replaces_one_argument_and_keeps_the_comment() -> None:
     changed: dict[FieldName, SourceText] = named(border="$07")
     found: list[str] = change_head(GROVE, changed, "\tmap_head Grove, GROVE,  $01 ; the grove",
@@ -262,7 +245,6 @@ def test_a_change_replaces_one_argument_and_keeps_the_comment() -> None:
     need_lines(found, "\tmap_head Grove, GROVE,  $07 ; the grove", "\tlink north, AAA", GLADE_HEAD)
 
 
-@expected_failure("changing a head to the values it holds gives no patch")
 def test_a_change_to_the_same_values_gives_no_patch() -> None:
     with load_heads(GROVE_HEAD, GLADE_HEAD) as tree:
         entry: MappedFields = read_head(HEADS, tree, GROVE)
@@ -271,14 +253,12 @@ def test_a_change_to_the_same_values_gives_no_patch() -> None:
     need(patches == [], f"patches {patches}")
 
 
-@expected_failure("a map is renamed to a label no head names")
 def test_a_head_is_renamed_to_a_free_label() -> None:
     changed: dict[FieldName, SourceText] = named(label="Copse")
     found: list[str] = change_head(GROVE, changed, GROVE_HEAD, GLADE_HEAD)
     need_lines(found, "\tmap_head Copse, GROVE, $01", GLADE_HEAD)
 
 
-@expected_failure("renaming a map onto the label of another head is refused")
 def test_renaming_onto_a_taken_label_is_refused() -> None:
     changed: dict[FieldName, SourceText] = named(label="Glade")
     with load_heads(GROVE_HEAD, GLADE_HEAD) as tree:
@@ -286,7 +266,6 @@ def test_renaming_onto_a_taken_label_is_refused() -> None:
         need_refused(lambda: HEADS.patch_to_change(tree, entry, changed))
 
 
-@expected_failure("renaming onto a taken label given with spaces around it is refused")
 def test_renaming_onto_a_taken_label_given_with_spaces_is_refused() -> None:
     changed: dict[FieldName, SourceText] = named(label=" Glade ")
     with load_heads(GROVE_HEAD, GLADE_HEAD) as tree:
@@ -294,7 +273,6 @@ def test_renaming_onto_a_taken_label_given_with_spaces_is_refused() -> None:
         need_refused(lambda: HEADS.patch_to_change(tree, entry, changed))
 
 
-@expected_failure("changing an entry whose line is gone is refused")
 def test_a_change_of_a_head_that_is_gone_is_refused() -> None:
     changed: dict[FieldName, SourceText] = named(border="$07")
     with load_heads(GROVE_HEAD) as tree:
@@ -305,7 +283,6 @@ def test_a_change_of_a_head_that_is_gone_is_refused() -> None:
 
 # ------------------------------------------------------------- adding a head
 
-@expected_failure("a new head goes after the last head's rows, before blank and comment lines")
 def test_a_new_head_goes_after_the_rows_of_the_last_head() -> None:
     lines: tuple[str, ...] = (GROVE_HEAD, "\tlink north, AAA", "", GLADE_HEAD, "\tlink south, BBB",
                               "\tlink west, CCC")
@@ -314,14 +291,12 @@ def test_a_new_head_goes_after_the_rows_of_the_last_head() -> None:
     need_lines(found, *lines, COPSE_HEAD, *rest)
 
 
-@expected_failure("a new head follows a last head that has nothing under it")
 def test_a_new_head_follows_a_last_head_with_no_rows() -> None:
     lines: tuple[str, ...] = (GROVE_HEAD, "\tlink north, AAA", GLADE_HEAD)
     found: list[str] = add_head(COPSE_VALUES, *lines, "", "; the end")
     need_lines(found, *lines, COPSE_HEAD, "", "; the end")
 
 
-@expected_failure("a new head stays before the global label that closes the last head's block")
 def test_a_new_head_goes_before_a_label_that_follows_the_last_head() -> None:
     lines: tuple[str, ...] = (GROVE_HEAD, "\tlink north, AAA")
     rest: tuple[str, ...] = ("Other_Data:", "\tdb 1")
@@ -329,7 +304,6 @@ def test_a_new_head_goes_before_a_label_that_follows_the_last_head() -> None:
     need_lines(found, *lines, COPSE_HEAD, *rest)
 
 
-@expected_failure("a new head stays before the word that ends the last head's block")
 def test_a_new_head_goes_before_an_ending_word() -> None:
     table: Table = replace(HEADS, ends=("ENDSECTION",))
     lines: tuple[str, ...] = (GROVE_HEAD, "\tlink north, AAA")
@@ -337,69 +311,58 @@ def test_a_new_head_goes_before_an_ending_word() -> None:
     need_lines(found, *lines, COPSE_HEAD, "\tENDSECTION")
 
 
-@expected_failure("a new head takes the indent of the last head")
 def test_a_new_head_takes_the_indent_of_the_last_head() -> None:
     lines: tuple[str, ...] = (GROVE_HEAD, "    map_head Glade, GLADE, $02", "\tlink north, AAA")
     found: list[str] = add_head(COPSE_VALUES, *lines)
     need_lines(found, *lines, "    map_head Copse, COPSE, $03")
 
 
-@expected_failure("a head inside a macro definition is not the last head")
 def test_a_new_head_is_not_put_after_a_head_in_a_macro() -> None:
     macro: tuple[str, ...] = ("MACRO stray", "\tmap_head Stray, STRAY, $09", "ENDM")
     found: list[str] = add_head(COPSE_VALUES, GROVE_HEAD, "Other_Data:", *macro)
     need_lines(found, GROVE_HEAD, COPSE_HEAD, "Other_Data:", *macro)
 
 
-@expected_failure("a head inside a macro definition does not take its label")
 def test_a_label_named_only_in_a_macro_is_free() -> None:
     macro: tuple[str, ...] = ("MACRO stray", COPSE_HEAD, "ENDM")
     found: list[str] = add_head(COPSE_VALUES, *macro, GROVE_HEAD)
     need_lines(found, *macro, GROVE_HEAD, COPSE_HEAD)
 
 
-@expected_failure("a line of the head's macro that its pattern cannot read is not a head")
 def test_a_line_the_head_cannot_read_is_not_the_last_head() -> None:
     odd: str = "\tmap_head Odd, ODD"
     found: list[str] = add_head(COPSE_VALUES, GROVE_HEAD, odd)
     need_lines(found, GROVE_HEAD, COPSE_HEAD, odd)
 
 
-@expected_failure("a label given with spaces around it names the map it is added for")
 def test_a_new_head_is_added_for_a_label_given_with_spaces() -> None:
     values: dict[FieldName, SourceText] = {**COPSE_VALUES, **named(label=" Copse ")}
     found: list[str] = add_head(values, GROVE_HEAD)
     need_lines(found, GROVE_HEAD, COPSE_HEAD)
 
 
-@expected_failure("adding a head with no label is refused")
 def test_a_head_with_no_label_is_refused() -> None:
     values: dict[FieldName, SourceText] = named(const="COPSE", border="$03")
     need_addition_refused(values, GROVE_HEAD)
 
 
-@expected_failure("adding a head whose label is not the map's is refused")
 def test_a_head_for_another_label_than_the_map_is_refused() -> None:
     need_addition_refused(COPSE_VALUES, GROVE_HEAD, map=GLADE)
 
 
-@expected_failure("adding a second head for a map is refused")
 def test_a_second_head_for_a_map_is_refused() -> None:
     need_addition_refused(COPSE_VALUES, COPSE_HEAD, GROVE_HEAD)
 
 
-@expected_failure("a taken label is refused when it is given with spaces around it")
 def test_a_second_head_is_refused_for_a_label_given_with_spaces() -> None:
     values: dict[FieldName, SourceText] = {**COPSE_VALUES, **named(label=" Copse ")}
     need_addition_refused(values, COPSE_HEAD)
 
 
-@expected_failure("adding a head to a file that has none is refused")
 def test_a_head_is_not_added_to_a_file_with_no_head() -> None:
     need_addition_refused(COPSE_VALUES, "; no heads here", "")
 
 
-@expected_failure("a list found after a label takes no new head")
 def test_a_head_is_not_added_to_a_list_found_after_a_label() -> None:
     table: Table = replace(HEADS, after_label="{label}_Heads")
     need_addition_refused(COPSE_VALUES, "Copse_Heads:", GLADE_HEAD, table=table)
@@ -407,19 +370,16 @@ def test_a_head_is_not_added_to_a_list_found_after_a_label() -> None:
 
 # ---------------------------------------------------------- removing a head
 
-@expected_failure("removing a head deletes its line alone")
 def test_removing_a_head_deletes_one_line() -> None:
     found: list[str] = remove_head(GLADE, GROVE_HEAD, GLADE_HEAD, COPSE_HEAD)
     need_lines(found, GROVE_HEAD, COPSE_HEAD)
 
 
-@expected_failure("blank and comment lines under a head do not keep it from being removed")
 def test_blank_and_comment_lines_below_do_not_refuse_a_removal() -> None:
     found: list[str] = remove_head(GROVE, GROVE_HEAD, "", "; about the glade", GLADE_HEAD)
     need_lines(found, "", "; about the glade", GLADE_HEAD)
 
 
-@expected_failure("code after the word that ends a head's block does not keep it from being removed")
 def test_code_after_an_ending_word_does_not_refuse_a_removal() -> None:
     table: Table = replace(HEADS, ends=("ENDSECTION",))
     found: list[str] = remove_head(GLADE, GROVE_HEAD, GLADE_HEAD, "\tENDSECTION", "\tdb 1",
@@ -427,25 +387,21 @@ def test_code_after_an_ending_word_does_not_refuse_a_removal() -> None:
     need_lines(found, GROVE_HEAD, "\tENDSECTION", "\tdb 1")
 
 
-@expected_failure("a head with a row under it is not removed")
 def test_a_head_with_a_row_below_is_not_removed() -> None:
     need_removal_refused_naming_a_line(GLADE, (2, 4), GROVE_HEAD, GLADE_HEAD, "",
                                        "\tlink north, AAA")
 
 
-@expected_failure("a head with a definition under it is not removed")
 def test_a_head_with_a_definition_below_is_not_removed() -> None:
     need_removal_refused_naming_a_line(GLADE, (2, 3), GROVE_HEAD, GLADE_HEAD, "\tDEF SIDE = 1",
                                        COPSE_HEAD)
 
 
-@expected_failure("a head that carries a label is not removed")
 def test_a_labelled_head_is_not_removed() -> None:
     need_removal_refused_naming_a_line(GLADE, (2,), GROVE_HEAD,
                                        "Glade_Head: map_head Glade, GLADE, $02")
 
 
-@expected_failure("removing an entry whose line is gone is refused")
 def test_a_removal_of_a_head_that_is_gone_is_refused() -> None:
     with load_heads(GROVE_HEAD) as tree:
         entry: MappedFields = read_head(HEADS, tree, GROVE)
@@ -460,7 +416,6 @@ def need_declaration_refused(build: Callable[[], Table]) -> None:
     need(type(error) is ValueError, f"raised {error!r}, not ValueError")
 
 
-@expected_failure("a list with no rows does not take a row order")
 def test_a_list_with_no_rows_refuses_a_row_order() -> None:
     field_name: FieldName = FieldName("border")
     first: SourceText = SourceText("$00")
@@ -468,7 +423,6 @@ def test_a_list_with_no_rows_refuses_a_row_order() -> None:
     need_declaration_refused(lambda: Table(file=HEADS_PATH, head=_HEAD, rows=(), order=order))
 
 
-@expected_failure("a list with no rows does not take computed head arguments")
 def test_a_list_with_no_rows_refuses_computed_head_arguments() -> None:
     flags: HeadValue = join_direction_flags(" | ", upper=True, empty="0")
     derived: dict[FieldName, HeadValue] = {FieldName("border"): flags}
@@ -476,13 +430,11 @@ def test_a_list_with_no_rows_refuses_computed_head_arguments() -> None:
         lambda: Table(file=HEADS_PATH, head=_HEAD, rows=(), derived_head_args=derived))
 
 
-@expected_failure("a list with no rows does not take kept lines")
 def test_a_list_with_no_rows_refuses_allowed_lines() -> None:
     need_declaration_refused(
         lambda: Table(file=HEADS_PATH, head=_HEAD, rows=(), allow=("DEF",)))
 
 
-@expected_failure("a list with no rows does not take unreadable rows")
 def test_a_list_with_no_rows_refuses_unreadable_rows() -> None:
     need_declaration_refused(
         lambda: Table(file=HEADS_PATH, head=_HEAD, rows=(), unreadable_rows=("odd_event",)))
@@ -524,6 +476,20 @@ class AddsNothing(Table):
     def patch_to_add(self, files: ParsedTree, map: MapLabel,
                      values: FieldValues) -> list[FilePatch]:
         return []
+
+
+class ReadsAddedHeadWithProblem(Table):
+    """The added entry reads with its values and a problem, and is removed all the same."""
+
+    def read_entries(self, files: ParsedTree, map: MapLabel) -> list[MappedFields]:
+        entries: list[MappedFields] = super().read_entries(files, map)
+        if map in TWO_MAPS:
+            return entries
+        return [replace(entry, problem="not readable") for entry in entries]
+
+    def patch_to_remove(self, files: ParsedTree, entry: MappedFields) -> list[FilePatch]:
+        sound: MappedFields = replace(entry, problem="")
+        return super().patch_to_remove(files, sound)
 
 
 class AddsOnlyAComment(Table):
@@ -581,42 +547,38 @@ def need_every_map_reported(faulty: type[Table]) -> None:
     need_failures(mapping, TWO_MAPS, len(TWO_MAPS), *TWO_HEADS)
 
 
-@expected_failure("a sound mapping with one entry per map has no failure")
 def test_the_check_finds_no_failure_in_a_sound_mapping() -> None:
     need_failures(HEADS, TWO_MAPS, 0, *TWO_HEADS)
 
 
-@expected_failure("a removal that removes nothing is reported for every map, and undone")
 def test_the_check_reports_a_removal_that_removes_nothing() -> None:
     need_every_map_reported(RemovesNothing)
 
 
-@expected_failure("patches for unchanged values are reported")
 def test_the_check_reports_a_patch_for_unchanged_values() -> None:
     need_every_map_reported(PatchesUnchangedValues)
 
 
-@expected_failure("an added entry that reads back with other values is reported")
 def test_the_check_reports_an_added_head_with_other_values() -> None:
     need_every_map_reported(AddsAnotherValue)
 
 
-@expected_failure("an addition that adds nothing is reported for every map")
+def test_the_check_reports_an_added_head_that_has_a_problem() -> None:
+    need_every_map_reported(ReadsAddedHeadWithProblem)
+
+
 def test_the_check_reports_an_addition_that_adds_nothing() -> None:
     need_every_map_reported(AddsNothing)
 
 
-@expected_failure("an addition that writes no entry is reported, and undone")
 def test_the_check_undoes_an_addition_that_writes_no_head() -> None:
     need_every_map_reported(AddsOnlyAComment)
 
 
-@expected_failure("the entry is added under the map's label with Copy after it")
 def test_the_check_adds_under_the_label_of_a_copy() -> None:
     need_failures(HEADS, (GROVE,), 1, GROVE_HEAD, "\tmap_head GroveCopy, GROVE, $01")
 
 
-@expected_failure("an error that is no refusal is raised and leaves the tree as it was")
 def test_the_check_puts_the_tree_back_after_an_error_that_is_no_refusal() -> None:
     mapping: Table = build_faulty_heads(BreaksOnRemove)
     with load_heads(*TWO_HEADS) as tree:
@@ -791,47 +753,38 @@ def need_map_round_trip(pinned: PinnedHeads) -> None:
     need(loaded.tree.read_file(path) is held, f"{pinned.folder}: {path} is not put back")
 
 
-@expected_failure("every head of pokecrystal is read with the arguments of its line")
 def test_every_head_of_pokecrystal_is_read() -> None:
     need_every_head_read(VANILLA)
 
 
-@expected_failure("every head of polishedcrystal is read with the arguments of its line")
 def test_every_head_of_polishedcrystal_is_read() -> None:
     need_every_head_read(POLISHED)
 
 
-@expected_failure("every head of Prism is read with the arguments of its line")
 def test_every_head_of_prism_is_read() -> None:
     need_every_head_read(PRISM)
 
 
-@expected_failure("removal is refused for exactly the pokecrystal heads with lines below")
 def test_pokecrystal_heads_with_lines_below_are_not_removed() -> None:
     need_removal_refused_for_heads_with_lines_below(VANILLA)
 
 
-@expected_failure("removal is refused for exactly the polishedcrystal heads with lines below")
 def test_polishedcrystal_heads_with_lines_below_are_not_removed() -> None:
     need_removal_refused_for_heads_with_lines_below(POLISHED)
 
 
-@expected_failure("removal is refused for exactly the Prism heads with lines below")
 def test_prism_heads_with_lines_below_are_not_removed() -> None:
     need_removal_refused_for_heads_with_lines_below(PRISM)
 
 
-@expected_failure("every head of pokecrystal survives the map round trip")
 def test_every_head_of_pokecrystal_survives_the_map_round_trip() -> None:
     need_map_round_trip(VANILLA)
 
 
-@expected_failure("every head of polishedcrystal survives the map round trip")
 def test_every_head_of_polishedcrystal_survives_the_map_round_trip() -> None:
     need_map_round_trip(POLISHED)
 
 
-@expected_failure("every head of Prism survives the map round trip")
 def test_every_head_of_prism_survives_the_map_round_trip() -> None:
     need_map_round_trip(PRISM)
 
@@ -839,40 +792,26 @@ def test_every_head_of_prism_survives_the_map_round_trip() -> None:
 # --------------------------------------------------------------------- runner
 
 def collect_tests() -> list[tuple[str, TestFn]]:
-    """Every module-level `test_*` function in definition order, marked or not."""
+    """Every module-level `test_*` function in definition order."""
     return [(name, cast(TestFn, fn)) for name, fn in list(globals().items())
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
-    unexpected: int = 0
+def main() -> int:
+    failed: int = 0
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
-        except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
-            continue
         except Exception as exc:
-            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            unexpected += 1
+            detail: str = str(exc) or type(exc).__name__
+            print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
+            failed += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
-    print(f"\n{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
-    return 1 if unexpected else 0
+        print(f"  ok   {name}")
+    print(f"\n{'FAILURES: ' + str(failed) if failed else 'all ok'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     sys.exit(exit_code)

@@ -6,6 +6,8 @@ Lines of a macro definition are never seen, neither as a head nor as part of a l
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
+from typing import NamedTuple
 
 from pret_toolkit.asmedit.linemodel.asm_file import AsmFile, DuplicateLabel, LineScope
 from pret_toolkit.asmedit.linemodel.line import Line, LineId
@@ -16,11 +18,17 @@ from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 
 from ...contract.names import MapLabel
 from ...contract.reads import Unreadable
+from ..mapping import MAP_FIELD
 
 #: The indent of a line and the label it may open with: `Label:`, `Label::` or `.local:`.
 _LEADING_LABEL: re.Pattern[str] = re.compile(r"\s*(?P<label>\.?[A-Za-z_][A-Za-z0-9_#@$]*::?\s+)?")
-#: The head field that says which map a list belongs to.
-_MAP_FIELD: FieldName = FieldName("label")
+
+
+class HeadLine(NamedTuple):
+    """A head line and the arguments its pattern reads on it."""
+
+    line: Line
+    args: dict[FieldName, Span]
 
 
 def find_line_word(code: str) -> str:
@@ -93,17 +101,27 @@ def _find_label_id(asm_file: AsmFile, label: str) -> LineId:
         raise Unreadable(str(duplicate)) from duplicate
 
 
+def read_head_lines(asm_file: AsmFile, head: MacroLine) -> list[HeadLine]:
+    """The lines `head` reads, in file order."""
+    heads: list[HeadLine] = []
+    for line in asm_file.get_lines(LineScope.OUTSIDE_MACROS):
+        args: dict[FieldName, Span] | None = head.read_args(asm_file.path, line)
+        if args is not None:
+            heads.append(HeadLine(line, args))
+    return heads
+
+
+def select_lines_naming_map(heads: Iterable[HeadLine], map: MapLabel) -> list[Line]:
+    """The lines of the heads whose `label` argument is the map."""
+    return [head.line for head in heads if head.args[MAP_FIELD].text == map]
+
+
 def _find_head_naming_map(asm_file: AsmFile, head: MacroLine, map: MapLabel) -> Line:
-    found: list[Line] = [line for line in asm_file.get_lines(LineScope.OUTSIDE_MACROS)
-                         if _names_map(asm_file, head, line, map)]
+    heads: list[HeadLine] = read_head_lines(asm_file, head)
+    found: list[Line] = select_lines_naming_map(heads, map)
     if not found:
         raise Unreadable(f"{asm_file.path}: no `{head.pattern}` line names the map {map}")
     if len(found) > 1:
         numbers: str = ", ".join(str(line.number) for line in found)
         raise Unreadable(f"{asm_file.path}: the map {map} is named by the heads on lines {numbers}")
     return found[0]
-
-
-def _names_map(asm_file: AsmFile, head: MacroLine, line: Line, map: MapLabel) -> bool:
-    spans: dict[FieldName, Span] | None = head.read_args(asm_file.path, line)
-    return spans is not None and spans[_MAP_FIELD].text == map

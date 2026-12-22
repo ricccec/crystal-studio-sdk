@@ -2,40 +2,57 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from typing import TypeAlias
 
 from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.line import Line, LineId
+from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldValues, SourceText
 
 from ..contract.names import MapLabel
+from ..contract.reads import Unreadable
 from .file_patches import apply_file_patches
-from .mapping import EntityFieldMapping, FilePatch, MappedFields
+from .mapping import MAP_FIELD, EntityFieldMapping, FilePatch, MappedFields
 from .parsed_tree import LoadedTree
+
+
+#: Put after a map's label to name the map an entry is added again for.
+_COPY_SUFFIX: str = "Copy"
+
+#: What goes wrong when an entry is added and then removed, keeping in the last argument the
+#: version of each file patched.
+_LossFinder: TypeAlias = Callable[
+    [EntityFieldMapping, LoadedTree, MappedFields, dict[AsmPath, AsmFile]], str | None]
 
 
 def check_round_trip(mapping: EntityFieldMapping, files: LoadedTree,
                      maps: Iterable[MapLabel]) -> list[str]:
     """One sentence per failure of an entry of `maps` to survive being read, added and
     removed again; empty when all do."""
-    failures: list[str] = []
-    for map in maps:
-        for entry in mapping.read_entries(files, map):
-            if not entry.problem:
-                of_entry: list[str] = _list_entry_failures(mapping, files, entry)
-                failures.extend(of_entry)
-    return failures
+    return _list_failures(mapping, files, maps, _find_loss_in_add_and_remove)
 
 
 def check_map_round_trip(mapping: EntityFieldMapping, files: LoadedTree,
                          maps: Iterable[MapLabel]) -> list[str]:
     """As `check_round_trip`, for a mapping with one entry per map: the entry is added again
     under a new map's label."""
-    raise NotImplementedError
+    return _list_failures(mapping, files, maps, _find_loss_in_copy_and_remove)
 
 
-def _list_entry_failures(mapping: EntityFieldMapping, files: LoadedTree,
-                         entry: MappedFields) -> list[str]:
+def _list_failures(mapping: EntityFieldMapping, files: LoadedTree, maps: Iterable[MapLabel],
+                   find_loss: _LossFinder) -> list[str]:
+    failures: list[str] = []
+    for map in maps:
+        for entry in mapping.read_entries(files, map):
+            if not entry.problem:
+                of_entry: list[str] = _list_entry_failures(mapping, files, entry, find_loss)
+                failures.extend(of_entry)
+    return failures
+
+
+def _list_entry_failures(mapping: EntityFieldMapping, files: LoadedTree, entry: MappedFields,
+                         find_loss: _LossFinder) -> list[str]:
     """The failures of one entry. The files hold the versions they held before on return."""
     line: Line = files.read_file(entry.path).find_line(entry.line)
     place: str = f"{entry.path}:{line.number} (map {entry.map})"
@@ -44,7 +61,7 @@ def _list_entry_failures(mapping: EntityFieldMapping, files: LoadedTree,
     try:
         rewrite: str | None = _find_rewrite_of_unchanged_values(mapping, files, entry)
         found.append(rewrite)
-        loss: str | None = _find_loss_in_add_and_remove(mapping, files, entry, versions_before)
+        loss: str | None = find_loss(mapping, files, entry, versions_before)
         found.append(loss)
     except ValueError as refusal:
         found.append(str(refusal))
@@ -76,12 +93,40 @@ def _find_loss_in_add_and_remove(mapping: EntityFieldMapping, files: LoadedTree,
         return f"adding its values gives {len(added)} new rows, not one"
     if added[0].values != entry.values:
         return f"the row added with its values reads as {dict(added[0].values)}"
-    removals: list[FilePatch] = mapping.patch_to_remove(files, added[0])
+    return _find_change_left_by_removal(mapping, files, added[0], versions_before)
+
+
+def _find_loss_in_copy_and_remove(mapping: EntityFieldMapping, files: LoadedTree,
+                                  entry: MappedFields,
+                                  versions_before: dict[AsmPath, AsmFile]) -> str | None:
+    """What goes wrong when an entry of the entry's values is added for a copy of its map and
+    then removed. The version of each file patched is put in `versions_before`."""
+    copy: MapLabel = MapLabel(entry.map + _COPY_SUFFIX)
+    values: FieldValues = {**entry.values, MAP_FIELD: SourceText(copy)}
+    additions: list[FilePatch] = mapping.patch_to_add(files, copy, values)
+    _apply_keeping_versions(files, additions, versions_before)
+    try:
+        added: list[MappedFields] = mapping.read_entries(files, copy)
+    except Unreadable as unread:
+        return f"the entry added for {copy} cannot be read: {unread}"
+    if len(added) != 1:
+        return f"adding its values for {copy} gives {len(added)} entries, not one"
+    if added[0].problem or added[0].values != values:
+        read_as: str = f"{dict(added[0].values)} {added[0].problem}".rstrip()
+        return f"the entry added for {copy} reads as {read_as}"
+    return _find_change_left_by_removal(mapping, files, added[0], versions_before)
+
+
+def _find_change_left_by_removal(mapping: EntityFieldMapping, files: LoadedTree,
+                                 added: MappedFields,
+                                 versions_before: dict[AsmPath, AsmFile]) -> str | None:
+    """What differs from `versions_before` once the added entry is removed."""
+    removals: list[FilePatch] = mapping.patch_to_remove(files, added)
     _apply_keeping_versions(files, removals, versions_before)
     changed: list[AsmPath] = [path for path, version in versions_before.items()
                               if files.read_file(path).render_text() != version.render_text()]
     if changed:
-        return f"adding a row and removing it leaves changed: {', '.join(changed)}"
+        return f"adding and removing it leaves changed: {', '.join(changed)}"
     return None
 
 

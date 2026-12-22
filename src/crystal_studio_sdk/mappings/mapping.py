@@ -16,6 +16,9 @@ from pret_toolkit.asmedit.linemodel.patches import TextPatch
 from ..contract.names import MapLabel
 from .parsed_tree import ParsedTree
 
+#: The field that says which map a line belongs to.
+MAP_FIELD: FieldName = FieldName("label")
+
 
 @dataclass(frozen=True)
 class MappedFields:
