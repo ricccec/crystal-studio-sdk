@@ -48,7 +48,8 @@ class Table(EntityFieldMapping):
 
     def patch_to_add(self, files: ParsedTree, map: MapLabel,
                      values: FieldValues) -> list[FilePatch]:
-        raise NotImplementedError
+        editor: RowEditor = self._build_row_editor(files, map)
+        return editor.patch_to_add(values)
 
     def patch_to_change(self, files: ParsedTree, entry: MappedFields,
                         changed: FieldValues) -> list[FilePatch]:

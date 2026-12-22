@@ -13,12 +13,7 @@ versions only: no pinned tree is written to.
 
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
-A test of behaviour that is not built yet is a strict expected failure: it must fail on
-its own assertion, or on the `NotImplementedError` of the call it reaches, and a marked
-test that passes fails the file.
-
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_table_adding.py              # markers honoured
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_table_adding.py --runxfail   # markers ignored
+    PYTHONDONTWRITEBYTECODE=1 python tests/test_table_adding.py
 """
 
 from __future__ import annotations
@@ -76,20 +71,12 @@ if TYPE_CHECKING:
     from .table_declarations import EventList
 
 TestFn = Callable[[], None]
-_EXPECTED_FAILURES: dict[str, str] = {}
 
 SAMPLE_SIZE: int = 3
 
 VANILLA_CONNECTION_COUNT: int = 142
 POLISHED_CONNECTION_COUNT: int = 206
 PRISM_CONNECTION_COUNT: int = 86
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
 
 
 def need(condition: bool, message: str) -> None:
@@ -214,7 +201,6 @@ NEW_THING: dict[FieldName, SourceText] = named(x="9", y="9")
 
 # ---------------------------------------------------- where a new row is put
 
-@expected_failure("a new row follows the last row, before the blank line and the next head")
 def test_a_new_row_is_appended_after_the_last_row() -> None:
     rows: tuple[str, ...] = (*LIST_START, "\tthing_event 1, 1", "\tthing_event 2, 2 ; two")
     rest: tuple[str, ...] = ("", "; the others", "\tdef_others", "\tthing_event 3, 3")
@@ -222,28 +208,24 @@ def test_a_new_row_is_appended_after_the_last_row() -> None:
     need_lines(found, *rows, "\tthing_event 9, 9", *rest)
 
 
-@expected_failure("a new row follows the last row, before a line that is only kept")
 def test_a_new_row_is_put_before_a_kept_line_that_follows_the_rows() -> None:
     rows: tuple[str, ...] = (*LIST_START, "\tthing_event 1, 1")
     found: list[str] = add_thing(NEW_THING, *rows, "\tNOTE done")
     need_lines(found, *rows, "\tthing_event 9, 9", "\tNOTE done")
 
 
-@expected_failure("a row that cannot be read counts as the last row")
 def test_a_new_row_follows_a_last_row_that_cannot_be_read() -> None:
     rows: tuple[str, ...] = (*LIST_START, "\tthing_event 1, 1", "\todd_event 1", "\tthing_event 2")
     found: list[str] = add_thing(NEW_THING, *rows, "")
     need_lines(found, *rows, "\tthing_event 9, 9", "")
 
 
-@expected_failure("an empty list takes its first row right after the head")
 def test_an_empty_list_takes_its_row_after_the_head() -> None:
     rest: tuple[str, ...] = ("", "\tdef_others", "\tthing_event 3, 3")
     found: list[str] = add_thing(NEW_THING, *LIST_START, *rest)
     need_lines(found, *LIST_START, "\tthing_event 9, 9", *rest)
 
 
-@expected_failure("a new row takes the indent of the head, not of the rows")
 def test_a_new_row_takes_the_indent_of_the_head() -> None:
     lines: tuple[str, ...] = ("Grove_Events:", "    def_things ; here", "\tthing_event 1, 1")
     found: list[str] = add_thing(NEW_THING, *lines)
@@ -252,21 +234,18 @@ def test_a_new_row_takes_the_indent_of_the_head() -> None:
 
 # ------------------------------------------------------------ how it is written
 
-@expected_failure("a shorthand is written for values it fits")
 def test_a_shorthand_is_preferred_for_values_it_fits() -> None:
     values: dict[FieldName, SourceText] = named(x="5", kind="POST", flag="-1")
     found: list[str] = add_thing(values, *LIST_START)
     need_lines(found, *LIST_START, "\tpost_event 5, -1")
 
 
-@expected_failure("values no shorthand fits are written in the long form")
 def test_values_no_shorthand_fits_are_written_in_the_long_form() -> None:
     values: dict[FieldName, SourceText] = named(x="5", kind="BOARD", flag="-1")
     found: list[str] = add_thing(values, *LIST_START)
     need_lines(found, *LIST_START, "\tsign_event 5, BOARD, -1")
 
 
-@expected_failure("a missing required value is refused as the macro line refuses it")
 def test_a_missing_required_value_raises_the_macro_line_error() -> None:
     values: dict[FieldName, SourceText] = named(y="5")
     error: BaseException | None = raised_by(lambda: add_thing(values, *LIST_START))
@@ -284,61 +263,51 @@ def add_link(direction: str, *rows: str) -> list[str]:
     return add_row(LINKS, LINKS_PATH, values, LINK_HEAD, *rows, "")
 
 
-@expected_failure("a new north goes before south, right after the head")
 def test_a_new_direction_that_ranks_first_goes_after_the_head() -> None:
     found: list[str] = add_link("north", "\tlink south, BBB")
     need_lines(found, LINK_HEAD, "\tlink north, NEW", "\tlink south, BBB", "")
 
 
-@expected_failure("a new east goes last")
 def test_a_new_direction_that_ranks_last_goes_after_the_last_row() -> None:
     found: list[str] = add_link("east", "\tlink north, AAA", "\tlink south, BBB")
     need_lines(found, LINK_HEAD, "\tlink north, AAA", "\tlink south, BBB", "\tlink east, NEW", "")
 
 
-@expected_failure("a new south goes between north and west")
 def test_a_new_direction_goes_between_its_neighbours_in_the_order() -> None:
     found: list[str] = add_link("south", "\tlink north, AAA", "\tlink west, CCC")
     need_lines(found, LINK_HEAD, "\tlink north, AAA", "\tlink south, NEW", "\tlink west, CCC", "")
 
 
-@expected_failure("a new row follows the rows that hold the same direction")
 def test_a_new_row_follows_a_row_of_the_same_direction() -> None:
     found: list[str] = add_link("north", "\tlink north, AAA", "\tlink south, BBB")
     need_lines(found, LINK_HEAD, "\tlink north, AAA", "\tlink north, NEW", "\tlink south, BBB", "")
 
 
-@expected_failure("a new row follows the last row ranking no later, though an earlier one ranks later")
 def test_a_new_row_follows_the_last_row_that_ranks_no_later_in_a_list_out_of_order() -> None:
     found: list[str] = add_link("north", "\tlink south, BBB", "\tlink north, AAA")
     need_lines(found, LINK_HEAD, "\tlink south, BBB", "\tlink north, AAA", "\tlink north, NEW", "")
 
 
-@expected_failure("an empty ordered list takes its first row after the head")
 def test_an_empty_ordered_list_takes_its_row_after_the_head() -> None:
     found: list[str] = add_link("west")
     need_lines(found, LINK_HEAD, "\tlink west, NEW", "")
 
 
-@expected_failure("a direction given with spaces is ordered and written without them")
 def test_a_new_direction_given_with_spaces_is_ordered_without_them() -> None:
     found: list[str] = add_link(" south ", "\tlink north, AAA", "\tlink west, CCC")
     need_lines(found, LINK_HEAD, "\tlink north, AAA", "\tlink south, NEW", "\tlink west, CCC", "")
 
 
-@expected_failure("a new direction outside the order is refused")
 def test_a_new_direction_outside_the_order_is_refused() -> None:
     values: dict[FieldName, SourceText] = named(direction="up", target="NEW")
     need_addition_refused(LINKS, values, LINK_HEAD, "\tlink north, AAA")
 
 
-@expected_failure("a row is not added beside one whose direction is outside the order")
 def test_a_row_is_not_added_beside_a_row_outside_the_order() -> None:
     values: dict[FieldName, SourceText] = named(direction="east", target="NEW")
     need_addition_refused(LINKS, values, LINK_HEAD, "\tlink up, AAA", "\tlink south, BBB")
 
 
-@expected_failure("a row is not added to an ordered list that holds a row which cannot be read")
 def test_a_row_is_not_added_to_an_ordered_list_with_a_problem_row() -> None:
     values: dict[FieldName, SourceText] = named(direction="east", target="NEW")
     need_addition_refused(LINKS, values, LINK_HEAD, "\tlink north", "\tlink south, BBB")
@@ -354,7 +323,6 @@ def add_link_to(table: Table, direction: str, *lines: str) -> list[str]:
     return add_row(table, LINKS_PATH, values, *lines)
 
 
-@expected_failure("the head gains the new direction in the place the row takes")
 def test_the_derived_head_argument_gains_the_new_direction_in_order() -> None:
     table: Table = build_flagged_links(_DIRECTION_ORDER)
     found: list[str] = add_link_to(table, "south", *MEADOW_LINKS,
@@ -364,28 +332,24 @@ def test_the_derived_head_argument_gains_the_new_direction_in_order() -> None:
                "\tlink north, AAA", "\tlink south, NEW", "\tlink west, CCC")
 
 
-@expected_failure("the first row of a list is written together with the head it changes")
 def test_the_first_row_of_a_list_rewrites_the_head_it_follows() -> None:
     table: Table = build_flagged_links(_DIRECTION_ORDER)
     found: list[str] = add_link_to(table, "north", "\tmap_head Grove, 0 ; none")
     need_lines(found, "\tmap_head Grove, NORTH ; none", "\tlink north, NEW")
 
 
-@expected_failure("the head is computed from the new direction without the spaces around it")
 def test_the_head_holds_a_new_direction_without_the_spaces_around_it() -> None:
     table: Table = build_flagged_links()
     found: list[str] = add_link_to(table, " south ", "\tmap_head Grove, NORTH", "\tlink north, AAA")
     need_lines(found, "\tmap_head Grove, NORTH | SOUTH", "\tlink north, AAA", "\tlink south, NEW")
 
 
-@expected_failure("a new row that moves no derived value leaves a wrong head as it is")
 def test_a_wrong_head_is_left_by_a_row_that_moves_no_derived_value() -> None:
     table: Table = build_links_with_head_value(name_last_target, _DIRECTION_ORDER)
     found: list[str] = add_link_to(table, "north", "\tmap_head Grove, WRONG", "\tlink south, BBB")
     need_lines(found, "\tmap_head Grove, WRONG", "\tlink north, NEW", "\tlink south, BBB")
 
 
-@expected_failure("a row that moves a derived value is refused beside a row which cannot be read")
 def test_a_row_that_moves_a_derived_value_is_refused_beside_a_problem_row() -> None:
     table: Table = build_flagged_links()
     values: dict[FieldName, SourceText] = named(direction="east", target="NEW")
@@ -393,7 +357,6 @@ def test_a_row_that_moves_a_derived_value_is_refused_beside_a_problem_row() -> N
                           "\tlink south")
 
 
-@expected_failure("a row that moves no derived value is added beside a row which cannot be read")
 def test_a_row_that_moves_no_derived_value_is_added_beside_a_problem_row() -> None:
     table: Table = build_links_with_head_value(name_first_target)
     lines: tuple[str, ...] = ("\tmap_head Grove, WRONG", "\tlink north, AAA", "\tlink south")
@@ -563,12 +526,10 @@ def need_every_entry_reported(faulty: type[Table]) -> None:
     need_failures(mapping, TWO_THINGS, [MAP], TWO_THINGS_COUNT)
 
 
-@expected_failure("a mapping that loses nothing has no failure, and its files are held as before")
 def test_a_sound_mapping_has_no_failure_and_leaves_the_files_held() -> None:
     need_failures(THINGS, TWO_THINGS, [MAP], 0)
 
 
-@expected_failure("the head computed from the rows survives the round trip")
 def test_a_sound_mapping_with_a_derived_head_has_no_failure() -> None:
     table: Table = build_flagged_links(_DIRECTION_ORDER)
     files: FileLines = {LINKS_PATH: ("\tmap_head Grove, NORTH | WEST", "\tlink north, AAA",
@@ -576,80 +537,65 @@ def test_a_sound_mapping_with_a_derived_head_has_no_failure() -> None:
     need_failures(table, files, [MAP], 0)
 
 
-@expected_failure("a row that cannot be read is left out of the check")
 def test_a_row_that_cannot_be_read_is_not_checked() -> None:
     lines: tuple[str, ...] = (*LIST_START, "\tthing_event 1, 1", "\todd_event 1", "\tthing_event 2")
     need_failures(THINGS, {LIST_PATH: lines}, [MAP], 0)
 
 
-@expected_failure("a patch for the values an entry already has is a failure")
 def test_patching_unchanged_values_is_reported() -> None:
     need_every_entry_reported(PatchesUnchangedValues)
 
 
-@expected_failure("a removal that leaves the added row is a failure, and the tree is put back")
 def test_a_removal_that_removes_nothing_is_reported() -> None:
     need_every_entry_reported(RemovesNothing)
 
 
-@expected_failure("an addition that adds no line is a failure")
 def test_an_addition_that_adds_no_line_is_reported() -> None:
     need_every_entry_reported(AddsNothing)
 
 
-@expected_failure("an added row that reads back with other values is a failure")
 def test_an_added_row_with_other_values_is_reported() -> None:
     need_every_entry_reported(AddsAnotherValue)
 
 
-@expected_failure("an addition of two lines is a failure, even when both are taken back")
 def test_an_addition_of_two_lines_is_reported() -> None:
     need_every_entry_reported(AddsTwoLinesAndRemovesBoth)
 
 
-@expected_failure("a file the addition changed and the removal did not restore is a failure")
 def test_another_file_left_changed_by_the_addition_is_reported() -> None:
     need_every_entry_reported(AddsToAnotherFileToo)
 
 
-@expected_failure("a file only the removal changed is checked too, and put back")
 def test_another_file_changed_by_the_removal_is_reported() -> None:
     need_every_entry_reported(RemovesAndWritesAnotherFile)
 
 
-@expected_failure("a refused change is a failure sentence")
 def test_a_refused_change_is_reported() -> None:
     need_every_entry_reported(RefusesChange)
 
 
-@expected_failure("a value the row cannot be written with is a failure sentence")
 def test_a_macro_line_error_from_an_addition_is_reported() -> None:
     need_every_entry_reported(RefusesAddWithMacroLineError)
 
 
-@expected_failure("a patch that cannot be applied is a failure sentence")
 def test_a_patch_that_cannot_be_applied_is_reported() -> None:
     need_every_entry_reported(AddsPatchThatDoesNotFit)
 
 
-@expected_failure("a refused removal is a failure sentence, and the added row is taken back")
 def test_a_refused_removal_is_reported_and_the_tree_is_put_back() -> None:
     need_every_entry_reported(RefusesRemove)
 
 
-@expected_failure("the check goes on to the next entry after a refusal")
 def test_the_entry_after_a_refused_one_is_still_checked() -> None:
     mapping: Table = build_faulty_things(RefusesFirstAddAndRemovesNothing)
     need_failures(mapping, TWO_THINGS, [MAP], TWO_THINGS_COUNT)
 
 
-@expected_failure("every map given is checked")
 def test_every_map_given_is_checked() -> None:
     mapping: Table = build_faulty_things(RemovesNothing)
     need_failures(mapping, TWO_MAPS, [MAP, OTHER_MAP], len(TWO_MAPS))
 
 
-@expected_failure("an error that is no refusal comes out, and the tree is put back all the same")
 def test_an_error_that_is_no_refusal_leaves_the_tree_as_it_was() -> None:
     mapping: Table = build_faulty_things(BreaksOnRemove)
     with load_files(TWO_THINGS) as tree:
@@ -788,25 +734,21 @@ def need_event_lists_round_trip(folder: str, tables: dict[EventList, Table],
         need_round_trip(tree, table, maps, paths_read, pinned)
 
 
-@expected_failure("every connection of pokecrystal survives the round trip")
 def test_every_connection_of_pokecrystal_survives_the_round_trip() -> None:
     need_connections_round_trip("pokecrystal", VANILLA_CONNECTIONS, "map_attributes",
                                 VANILLA_CONNECTION_COUNT)
 
 
-@expected_failure("every connection of polishedcrystal survives the round trip")
 def test_every_connection_of_polishedcrystal_survives_the_round_trip() -> None:
     need_connections_round_trip("polishedcrystal", POLISHED_CONNECTIONS, "map_attributes",
                                 POLISHED_CONNECTION_COUNT)
 
 
-@expected_failure("every connection of Prism, with its head's flags, survives the round trip")
 def test_every_connection_of_prism_survives_the_round_trip() -> None:
     table: Table = build_prism_connections_with_flags()
     need_connections_round_trip("pokeprism", table, "map_header_2", PRISM_CONNECTION_COUNT)
 
 
-@expected_failure("every event row of pokecrystal survives the round trip")
 def test_every_event_row_of_pokecrystal_survives_the_round_trip() -> None:
     words: dict[EventList, tuple[str, ...]] = {
         name: (word,) for name, word in _VANILLA_ROW_WORDS.items()}
@@ -814,7 +756,6 @@ def test_every_event_row_of_pokecrystal_survives_the_round_trip() -> None:
     need_event_lists_round_trip("pokecrystal", VANILLA_EVENT_LISTS, words, counts)
 
 
-@expected_failure("every readable event row of polishedcrystal survives the round trip")
 def test_every_readable_event_row_of_polishedcrystal_survives_the_round_trip() -> None:
     words: dict[EventList, tuple[str, ...]] = {
         name: (word,) for name, word in _VANILLA_ROW_WORDS.items()}
@@ -826,41 +767,26 @@ def test_every_readable_event_row_of_polishedcrystal_survives_the_round_trip() -
 # --------------------------------------------------------------------- runner
 
 def collect_tests() -> list[tuple[str, TestFn]]:
-    """Every module-level `test_*` function in definition order, marked or not."""
+    """Every module-level `test_*` function in definition order."""
     return [(name, cast(TestFn, fn)) for name, fn in list(globals().items())
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
-    unexpected: int = 0
+def main() -> int:
+    failed: int = 0
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
-        except (AssertionError, NotImplementedError) as exc:
-            detail: str = str(exc) or type(exc).__name__
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
-                unexpected += 1
-            continue
         except Exception as exc:
-            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            unexpected += 1
+            detail: str = str(exc) or type(exc).__name__
+            print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
+            failed += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
-    print(f"\n{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
-    return 1 if unexpected else 0
+        print(f"  ok   {name}")
+    print(f"\n{'FAILURES: ' + str(failed) if failed else 'all ok'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     sys.exit(exit_code)
