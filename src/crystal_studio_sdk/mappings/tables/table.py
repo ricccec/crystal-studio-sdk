@@ -2,31 +2,23 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TypeAlias
 
 from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.line import Line
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
-from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText
+from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues
 from pret_toolkit.asmedit.linemodel.macro_calls.pattern import parse_pattern
 
 from ...contract.names import MapLabel
 from ..mapping import EntityFieldMapping, FilePatch, MappedFields
 from ..parsed_tree import ParsedTree
 from .entries import RowReader
+from .head_values import HeadValue
 from .list_block import find_head_line, list_block_lines
-
-#: A head argument computed from the rows.
-HeadValue: TypeAlias = Callable[[Sequence[FieldValues]], SourceText]
-
-
-@dataclass(frozen=True)
-class RowOrder:
-    field: FieldName
-    values: tuple[SourceText, ...]            # rows stand in this order of `field`
+from .row_order import RowOrder
 
 
 @dataclass(frozen=True)
@@ -53,9 +45,7 @@ class Table(EntityFieldMapping):
         path: AsmPath = AsmPath(self.file.format(label=map))
         asm_file: AsmFile = files.read_file(path)
         head_line: Line = find_head_line(asm_file, self.head, map, self.after_label)
-        block: tuple[Line, ...] = list_block_lines(asm_file, head_line, self.head, self.ends)
-        reader: RowReader = RowReader(path, map, self.rows, self.allow, self.unreadable_rows)
-        return reader.read_block(block)
+        return self._read_rows(asm_file, map, head_line)
 
     def patch_to_add(self, files: ParsedTree, map: MapLabel,
                      values: FieldValues) -> list[FilePatch]:
@@ -67,3 +57,10 @@ class Table(EntityFieldMapping):
 
     def patch_to_remove(self, files: ParsedTree, entry: MappedFields) -> list[FilePatch]:
         raise NotImplementedError
+
+    def _read_rows(self, asm_file: AsmFile, map: MapLabel,
+                   head_line: Line) -> list[MappedFields]:
+        block: tuple[Line, ...] = list_block_lines(asm_file, head_line, self.head, self.ends)
+        reader: RowReader = RowReader(asm_file.path, map, self.rows, self.allow,
+                                      self.unreadable_rows)
+        return reader.read_block(block)

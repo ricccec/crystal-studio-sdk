@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine  # noqa: E402
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText  # noqa: E402
-from crystal_studio_sdk.mappings.tables.table import RowOrder, Table  # noqa: E402
+from crystal_studio_sdk.mappings.tables.row_order import RowOrder  # noqa: E402
+from crystal_studio_sdk.mappings.tables.table import Table  # noqa: E402
 
 
 def _named(**texts: str) -> dict[FieldName, SourceText]:
