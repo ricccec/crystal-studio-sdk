@@ -14,12 +14,11 @@ from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.line import Line
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues
-from pret_toolkit.asmedit.linemodel.macro_calls.pattern import parse_pattern
 
 from ...contract.names import MapLabel
 from ..mapping import EntityFieldMapping, FilePatch, MappedFields
 from ..parsed_tree import ParsedTree
-from ..rows.row_reader import RowReader
+from ..rows.row_reader import RowReader, list_shape_fields
 from .head_edits import HeadEditor
 from .head_values import HeadValue
 from .list_block import find_head_line, list_block_lines
@@ -53,8 +52,7 @@ class Table(EntityFieldMapping):
     def list_mapped_fields(self) -> frozenset[FieldName]:
         names: set[FieldName] = set()
         for shape in self.rows or (self.head,):
-            names.update(placed.name for placed in parse_pattern(shape.pattern).fields)
-            names.update(shape.fixed)
+            names.update(list_shape_fields(shape))
         return frozenset(names)
 
     def read_entries(self, files: ParsedTree, map: MapLabel) -> list[MappedFields]:

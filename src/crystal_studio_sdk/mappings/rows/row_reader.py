@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.line import Line
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
+from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName
 from pret_toolkit.asmedit.linemodel.macro_calls.pattern import parse_pattern
 from pret_toolkit.asmedit.linemodel.macro_calls.variants import MacroVariants, VariantRead
 
@@ -19,6 +20,12 @@ from ...contract.names import MapLabel
 from ...contract.reads import Unreadable
 from ..mapping import MappedFields
 from .row_lines import find_line_word
+
+
+def list_shape_fields(shape: MacroLine) -> frozenset[FieldName]:
+    """The fields a row of `shape` holds: those its pattern writes and those it fixes."""
+    written: set[FieldName] = {placed.name for placed in parse_pattern(shape.pattern).fields}
+    return frozenset(written | set(shape.fixed))
 
 
 @dataclass(frozen=True)

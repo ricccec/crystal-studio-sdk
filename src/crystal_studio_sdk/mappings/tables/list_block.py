@@ -18,7 +18,7 @@ from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 from ...contract.names import MapLabel
 from ...contract.reads import Unreadable
 from ..mapping import MAP_FIELD
-from ..rows.row_lines import find_label_id, find_line_word
+from ..rows.row_lines import find_label_id, find_line_word, list_lines_after
 
 
 class HeadLine(NamedTuple):
@@ -43,23 +43,17 @@ def list_block_lines(asm_file: AsmFile, head_line: Line, head: MacroLine,
     """The lines under `head_line`, up to a global label, another head or a macro of `ends`."""
     end_words: set[str] = {parse_pattern(head.pattern).macro_name, *ends}
     block: list[Line] = []
-    for line in _list_lines_after(asm_file, head_line.id):
+    for line in list_lines_after(asm_file, head_line.id):
         if line.defined_labels or find_line_word(line.code) in end_words:
             break
         block.append(line)
     return tuple(block)
 
 
-def _list_lines_after(asm_file: AsmFile, id: LineId) -> tuple[Line, ...]:
-    start: Line = asm_file.find_line(id)
-    lines: tuple[Line, ...] = asm_file.get_lines(LineScope.OUTSIDE_MACROS)
-    return tuple(line for line in lines if line.number > start.number)
-
-
 def _find_head_after_label(asm_file: AsmFile, head: MacroLine, label: str) -> Line:
     label_id: LineId = find_label_id(asm_file, label)
     head_name: str = parse_pattern(head.pattern).macro_name
-    for line in _list_lines_after(asm_file, label_id):
+    for line in list_lines_after(asm_file, label_id):
         if line.defined_labels:
             break
         if find_line_word(line.code) != head_name:

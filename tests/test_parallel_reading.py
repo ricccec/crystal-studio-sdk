@@ -12,11 +12,7 @@ pinned tree is written to.
 
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
-A test of behaviour that is not built yet is a strict expected failure: it must fail on its
-own assertion, and a marked test that passes fails the file.
-
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_parallel_reading.py              # markers honoured
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_parallel_reading.py --runxfail   # markers ignored
+    PYTHONDONTWRITEBYTECODE=1 python tests/test_parallel_reading.py
 """
 
 from __future__ import annotations
@@ -69,8 +65,6 @@ PRISM_HEADS: Table = _declarations.PRISM_HEADS
 TestFn = Callable[[], None]
 Result = TypeVar("Result")
 
-_EXPECTED_FAILURES: dict[str, str] = {}
-
 SAMPLE_SIZE: int = 3
 
 VANILLA_GROUP_COUNT: int = 26
@@ -80,13 +74,6 @@ PRISM_GROUP_COUNT: int = 95
 VANILLA_MAP_COUNT: int = 388
 POLISHED_MAP_COUNT: int = 607
 PRISM_MAP_COUNT: int = 448
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
 
 
 def need(condition: bool, message: str) -> None:
@@ -288,6 +275,7 @@ def need_problem(entry: MappedFields, sentence: str) -> None:
          f"{entry.map} has the problem {entry.problem!r}, expected {sentence!r}")
     need(not entry.values and not entry.spans,
          f"{entry.map} holds {dict(entry.values)} and spans {list(entry.spans)}")
+    need(entry.variant is None, f"{entry.map} holds the variant {entry.variant}")
 
 
 def need_naming_rows(message: str, *numbers: int) -> None:
@@ -304,32 +292,27 @@ def need_map_unreadable(map: MapLabel, consts: tuple[str, ...] = CONST_LINES,
 
 # ----------------------------------------------------- a line opens each group
 
-@expected_failure("each opening line starts a group of the rows under it, in their order")
 def test_each_group_holds_its_rows_in_order() -> None:
     expected: tuple[GroupNumbers, ...] = (GroupNumbers(1, (2, 3), 3), GroupNumbers(6, (7,), 7))
     need_groups(CONSTS, expected, *CONST_LINES)
 
 
-@expected_failure("blank and comment-only lines are no rows, and a comment may follow a row")
 def test_blank_and_comment_lines_are_skipped_inside_a_group() -> None:
     need_groups(CONSTS, (GroupNumbers(2, (4, 7), 7),),
                 "; maps", "\tnewgroup A ; first", "", "\tzone_const X, 1, 1 ; x", "",
                 "\t; more", "\tzone_const Y, 1, 1", "; done", "")
 
 
-@expected_failure("a row that its pattern cannot read is still a row of its group")
 def test_a_row_of_the_wrong_shape_is_listed_unread() -> None:
     need_groups(CONSTS, (GroupNumbers(1, (2, 3), 3),),
                 "\tnewgroup A", "\tzone_const BROKEN", "\tzone_const Y, 1, 1")
 
 
-@expected_failure("a row is told by its first word past a local label")
 def test_a_row_after_a_local_label_is_a_row_of_the_group() -> None:
     need_groups(CONSTS, (GroupNumbers(1, (2,), 2),),
                 "\tnewgroup A", ".first: zone_const X, 1, 1")
 
 
-@expected_failure("the next opening line closes the open group")
 def test_an_opening_line_closes_the_group_before_it() -> None:
     need_groups(CONSTS, (GroupNumbers(1, (2,), 2), GroupNumbers(3, (4,), 4)),
                 "\tnewgroup A", "\tzone_const X, 1, 1",
@@ -343,27 +326,22 @@ def need_group_closed_by(closing: str) -> None:
                 "\tnewgroup B", "\tzone_const Y, 1, 1")
 
 
-@expected_failure("a global label closes the open group")
 def test_a_global_label_closes_the_group() -> None:
     need_group_closed_by("Between:")
 
 
-@expected_failure("a global label written with two colons closes the open group")
 def test_an_exported_label_closes_the_group() -> None:
     need_group_closed_by("Between::")
 
 
-@expected_failure("the first ending word of the list closes the open group")
 def test_an_ending_word_closes_the_group() -> None:
     need_group_closed_by("\tendgroup")
 
 
-@expected_failure("every ending word of the list closes the open group")
 def test_another_ending_word_closes_the_group() -> None:
     need_group_closed_by("\tDEF COUNT EQU 1")
 
 
-@expected_failure("a bare opening line opens a group and an ending word closes the last one")
 def test_the_last_of_bare_groups_is_closed_by_an_ending_word() -> None:
     consts: GroupedList = build_consts(group=BARE_GROUP, ends=("DEF",))
     need_groups(consts, (GroupNumbers(1, (2,), 2), GroupNumbers(3, (4,), 4)),
@@ -371,14 +349,12 @@ def test_the_last_of_bare_groups_is_closed_by_an_ending_word() -> None:
                 "DEF NUM_GROUPS EQU const_value", "DEF OTHER EQU 2")
 
 
-@expected_failure("a row added to a group with no rows goes after its opening line")
 def test_a_row_of_an_empty_group_follows_the_opening_line() -> None:
     need_groups(CONSTS, (GroupNumbers(1, (), 1), GroupNumbers(4, (5,), 5)),
                 "\tnewgroup A", "\t; none yet", "\tendgroup",
                 "\tnewgroup B", "\tzone_const Y, 1, 1")
 
 
-@expected_failure("lines inside a macro definition open no group and are no rows")
 def test_a_grouped_list_reads_no_macro_body() -> None:
     need_groups(CONSTS, (GroupNumbers(5, (6, 11), 11),),
                 "MACRO newgroup", "\tzone_const \\1, 0, 0", "\tnewgroup \\2", "ENDM",
@@ -387,67 +363,55 @@ def test_a_grouped_list_reads_no_macro_body() -> None:
                 "\tzone_const Z, 1, 1")
 
 
-@expected_failure("an opening line its pattern cannot read makes the list unreadable")
 def test_an_opening_line_without_its_argument_is_unreadable() -> None:
     need_line_unreadable(CONSTS, 3, "\tnewgroup A", "\tzone_const X, 1, 1", "\tnewgroup")
 
 
-@expected_failure("a bare opening pattern does not read a line with an argument")
 def test_an_argument_on_a_bare_opening_line_is_unreadable() -> None:
     consts: GroupedList = build_consts(group=BARE_GROUP)
     need_line_unreadable(consts, 1, "\tnewgroup A", "\tzone_const X, 1, 1")
 
 
-@expected_failure("a line in a group that is no row makes the list unreadable")
 def test_another_line_in_a_group_is_unreadable() -> None:
     need_line_unreadable(CONSTS, 3, "\tnewgroup A", "\tzone_const X, 1, 1", "\tconst_skip",
                          "\tendgroup")
 
 
-@expected_failure("an ending word the list does not declare is an unknown line of the group")
 def test_an_undeclared_ending_word_is_unreadable() -> None:
     consts: GroupedList = build_consts(ends=())
     need_line_unreadable(consts, 3, "\tnewgroup A", "\tzone_const X, 1, 1", "\tendgroup")
 
 
-@expected_failure("a row before the first group makes the list unreadable")
 def test_a_row_before_the_first_group_is_unreadable() -> None:
     need_line_unreadable(CONSTS, 1, "\tzone_const X, 1, 1", "\tnewgroup A")
 
 
-@expected_failure("a row after an ending word makes the list unreadable")
 def test_a_row_after_a_closed_group_is_unreadable() -> None:
     need_line_unreadable(CONSTS, 3, "\tnewgroup A", "\tendgroup", "\tzone_const X, 1, 1")
 
 
-@expected_failure("a row on the line of a global label is outside every group")
 def test_a_row_beside_a_global_label_is_unreadable() -> None:
     need_line_unreadable(CONSTS, 2, "\tnewgroup A", "Stray: zone_const X, 1, 1")
 
 
-@expected_failure("a row beside a label with two colons is outside every group")
 def test_a_row_beside_an_exported_label_is_unreadable() -> None:
     need_line_unreadable(CONSTS, 2, "\tnewgroup A", "Stray:: zone_const X, 1, 1")
 
 
-@expected_failure("a list with no group is unreadable")
 def test_a_list_with_no_group_is_unreadable() -> None:
     need_list_unreadable(CONSTS, "; nothing here", "DEF COUNT EQU 0")
 
 
-@expected_failure("a group opened only inside a macro definition is no group")
 def test_a_list_whose_only_group_is_in_a_macro_is_unreadable() -> None:
     need_list_unreadable(CONSTS, "MACRO opening", "\tnewgroup \\1", "ENDM")
 
 
 # -------------------------------------------- a table of pointers to the groups
 
-@expected_failure("each pointer names a group, whose rows are those under its label")
 def test_each_pointed_group_holds_its_rows() -> None:
     need_groups(ROWS, ROW_GROUPS, *ROW_LINES)
 
 
-@expected_failure("groups come in the order of the pointers, not of their labels in the file")
 def test_the_groups_come_in_pointer_order() -> None:
     need_groups(ROWS, (GroupNumbers(6, (7,), 7), GroupNumbers(1, (2,), 2)),
                 "GroupB:", "\tzone Copse, GATE",
@@ -455,7 +419,6 @@ def test_the_groups_come_in_pointer_order() -> None:
                 "GroupA::", "\tzone Grove, TOWN")
 
 
-@expected_failure("the pointer's named field says which label is the group's")
 def test_the_group_label_is_the_pointer_field_of_that_name() -> None:
     pointer: MacroLine = MacroLine("dab {bank}, {group_label}")
     rows: PointerTable = build_rows(pointer=pointer)
@@ -463,26 +426,22 @@ def test_the_group_label_is_the_pointer_field_of_that_name() -> None:
                 "Pointers:", "\tdab 1, GroupA", "GroupA:", "\tzone Grove, TOWN")
 
 
-@expected_failure("pointers and rows are told by their first word past a local label")
 def test_local_labels_before_a_pointer_and_a_row_are_passed_over() -> None:
     need_groups(ROWS, (GroupNumbers(3, (4,), 4),),
                 "Pointers:", ".first: dw GroupA", "GroupA: ; comment", ".one: zone Grove, TOWN")
 
 
-@expected_failure("a row its pattern cannot read is still a row of its group")
 def test_a_pointed_row_of_the_wrong_shape_is_listed_unread() -> None:
     block: tuple[str, ...] = build_table_of("GroupA:", "\tzone Grove")
     need_groups(ROWS, (GroupNumbers(3, (4,), 4),), *block)
 
 
-@expected_failure("the pointer block and a group's block end at the next global label")
 def test_a_block_ends_at_the_next_global_label() -> None:
     need_groups(ROWS, (GroupNumbers(5, (6,), 6),),
                 "Pointers:", "\tdw GroupA", "Unused::", "\tdw Nowhere",
                 "GroupA:", "\tzone Grove, TOWN", "Other:", "\tdb 0", "\tzone Stray, TOWN")
 
 
-@expected_failure("every kept macro name is passed over in both kinds of block")
 def test_the_kept_lines_of_a_block_are_skipped() -> None:
     rows: PointerTable = build_rows(before_rows=("table_width", "list_start"),
                                     after_rows=("assert_table_length", "list_end"))
@@ -493,7 +452,6 @@ def test_the_kept_lines_of_a_block_are_skipped() -> None:
                 "\tlist_end", "\tassert_table_length 1")
 
 
-@expected_failure("a row added to a group with rows goes after the last row")
 def test_a_pointed_row_follows_the_last_row() -> None:
     block: tuple[str, ...] = build_table_of("GroupA:", "\ttable_width 4", "\tzone Grove, TOWN", "",
                                             "\tzone Glade, CAVE", "; last",
@@ -501,7 +459,6 @@ def test_a_pointed_row_follows_the_last_row() -> None:
     need_groups(ROWS, (GroupNumbers(3, (5, 7), 7),), *block)
 
 
-@expected_failure("in a group with no rows a new one follows the last line kept above rows")
 def test_a_row_of_an_empty_block_follows_the_lines_above_rows() -> None:
     rows: PointerTable = build_rows(before_rows=("table_width", "list_start"))
     block: tuple[str, ...] = build_table_of("GroupA:", "\ttable_width 4", "\tlist_start", "; none",
@@ -509,14 +466,12 @@ def test_a_row_of_an_empty_block_follows_the_lines_above_rows() -> None:
     need_groups(rows, (GroupNumbers(3, (), 5),), *block)
 
 
-@expected_failure("in a group with no rows and no line above them a new one follows the label")
 def test_a_row_of_a_bare_empty_block_follows_the_label() -> None:
     need_groups(ROWS, (GroupNumbers(4, (), 4), GroupNumbers(6, (), 6)),
                 "Pointers:", "\tdw GroupA", "\tdw GroupB",
                 "GroupA:", "\tassert_table_length 0", "GroupB:")
 
 
-@expected_failure("lines inside a macro definition are no pointers and no rows")
 def test_a_pointer_table_reads_no_macro_body() -> None:
     need_groups(ROWS, (GroupNumbers(7, (8, 13), 13),),
                 "Pointers:", "MACRO far", "\tdw \\1", "\tdb 0", "ENDM", "\tdw GroupA",
@@ -525,99 +480,83 @@ def test_a_pointer_table_reads_no_macro_body() -> None:
                 "\tzone Glade, CAVE")
 
 
-@expected_failure("a missing table label makes the list unreadable")
 def test_a_missing_table_label_is_unreadable() -> None:
     message: str = need_list_unreadable(ROWS, "Elsewhere:", "\tdw GroupA", "GroupA:")
     need_naming(message, TABLE_LABEL)
 
 
-@expected_failure("a table label defined twice makes the list unreadable")
 def test_a_duplicated_table_label_is_unreadable() -> None:
     block: tuple[str, ...] = build_table_of("GroupA:", "Pointers:")
     message: str = need_list_unreadable(ROWS, *block)
     need_naming(message, TABLE_LABEL)
 
 
-@expected_failure("a pointer to a missing label makes the list unreadable")
 def test_a_missing_group_label_is_unreadable() -> None:
     block: tuple[str, ...] = build_table_of("GroupB:")
     message: str = need_list_unreadable(ROWS, *block)
     need_naming(message, "GroupA")
 
 
-@expected_failure("a group label defined twice makes the list unreadable")
 def test_a_duplicated_group_label_is_unreadable() -> None:
     block: tuple[str, ...] = build_table_of("GroupA:", "GroupA:")
     message: str = need_list_unreadable(ROWS, *block)
     need_naming(message, "GroupA")
 
 
-@expected_failure("a pointer its pattern cannot read makes the list unreadable")
 def test_an_unreadable_pointer_is_unreadable() -> None:
     need_line_unreadable(ROWS, 3, "Pointers:", "\tdw GroupA", "\tdw GroupA, GroupB", "GroupA:")
 
 
-@expected_failure("a line of the pointer block that is no pointer makes the list unreadable")
 def test_another_line_in_the_pointer_block_is_unreadable() -> None:
     need_line_unreadable(ROWS, 3, "Pointers:", "\tdw GroupA", "\tdb 0", "GroupA:")
 
 
-@expected_failure("a row in the pointer block makes the list unreadable")
 def test_a_row_in_the_pointer_block_is_unreadable() -> None:
     need_line_unreadable(ROWS, 3, "Pointers:", "\tdw GroupA", "\tzone Grove, TOWN", "GroupA:")
 
 
-@expected_failure("a line of a group's block that is no row makes the list unreadable")
 def test_another_line_in_a_group_block_is_unreadable() -> None:
     block: tuple[str, ...] = build_table_of("GroupA:", "\tzone Grove, TOWN", "\tdb 0")
     need_line_unreadable(ROWS, 5, *block)
 
 
-@expected_failure("a pointer in a group's block makes the list unreadable")
 def test_a_pointer_in_a_group_block_is_unreadable() -> None:
     block: tuple[str, ...] = build_table_of("GroupA:", "\tdw GroupA")
     need_line_unreadable(ROWS, 4, *block)
 
 
-@expected_failure("a kept line the list does not declare is an unknown line of the block")
 def test_an_undeclared_line_above_rows_is_unreadable() -> None:
     rows: PointerTable = build_rows(before_rows=())
     block: tuple[str, ...] = build_table_of("GroupA:", "\ttable_width 4")
     need_line_unreadable(rows, 4, *block)
 
 
-@expected_failure("a kept line below rows that is not declared is an unknown line")
 def test_an_undeclared_line_below_rows_is_unreadable() -> None:
     rows: PointerTable = build_rows(after_rows=())
     block: tuple[str, ...] = build_table_of("GroupA:", "\tassert_table_length 0")
     need_line_unreadable(rows, 4, *block)
 
 
-@expected_failure("a pointer table with no pointer is unreadable")
 def test_a_table_with_no_pointer_is_unreadable() -> None:
     need_list_unreadable(ROWS, "Pointers:", "\ttable_width 2", "\tassert_table_length 0",
                          "GroupA:", "\tzone Grove, TOWN")
 
 
-@expected_failure("two pointers to one label make the list unreadable")
 def test_two_pointers_to_one_group_are_unreadable() -> None:
     need_list_unreadable(ROWS, "Pointers:", "\tdw GroupA", "\tdw GroupA",
                          "GroupA:", "\tzone Grove, TOWN")
 
 
-@expected_failure("a row on the line of a group's label makes the list unreadable")
 def test_a_row_beside_a_group_label_is_unreadable() -> None:
     block: tuple[str, ...] = build_table_of("GroupA: zone Grove, TOWN", "\tzone Glade, CAVE")
     need_list_unreadable(ROWS, *block)
 
 
-@expected_failure("a row beside a group's label with two colons makes the list unreadable")
 def test_a_row_beside_an_exported_group_label_is_unreadable() -> None:
     block: tuple[str, ...] = build_table_of("GroupA:: zone Grove, TOWN", "\tzone Glade, CAVE")
     need_list_unreadable(ROWS, *block)
 
 
-@expected_failure("any code after a group's label on its line makes the list unreadable")
 def test_a_kept_line_beside_a_group_label_is_unreadable() -> None:
     block: tuple[str, ...] = build_table_of("GroupA: table_width 4", "\tzone Glade, CAVE")
     need_list_unreadable(ROWS, *block)
@@ -629,24 +568,20 @@ def need_code_beside_table_label_unreadable(table_line: str) -> None:
                          "GroupA:", "\tzone Grove, TOWN", "GroupB:", "\tzone Copse, GATE")
 
 
-@expected_failure("a pointer on the line of the table's label makes the list unreadable")
 def test_a_pointer_beside_the_table_label_is_unreadable() -> None:
     need_code_beside_table_label_unreadable("Pointers: dw GroupA")
 
 
-@expected_failure("a pointer beside the table's label with two colons is unreadable")
 def test_a_pointer_beside_an_exported_table_label_is_unreadable() -> None:
     need_code_beside_table_label_unreadable("Pointers:: dw GroupA")
 
 
-@expected_failure("any code after the table's label on its line makes the list unreadable")
 def test_a_kept_line_beside_the_table_label_is_unreadable() -> None:
     need_code_beside_table_label_unreadable("Pointers: table_width 2")
 
 
 # ------------------------------------------------- the pair that is one map
 
-@expected_failure("a pair of lists needs the label field in the list matched by label")
 def test_pairing_needs_a_label_in_the_second_list() -> None:
     row: MacroLine = MacroLine("zone {name}, {tileset}")
     unlabelled: PointerTable = build_rows(row=row)
@@ -654,13 +589,11 @@ def test_pairing_needs_a_label_in_the_second_list() -> None:
     need(isinstance(error, ValueError), f"raised {error!r}, not ValueError")
 
 
-@expected_failure("a label field in the list paired by position does not name the maps")
 def test_pairing_the_lists_the_wrong_way_round_is_refused() -> None:
     error: BaseException | None = raised_by(lambda: Parallel(ROWS, CONSTS))
     need(isinstance(error, ValueError), f"raised {error!r}, not ValueError")
 
 
-@expected_failure("two lists whose rows share a field cannot be paired")
 def test_pairing_rows_that_share_a_field_is_refused() -> None:
     row: MacroLine = MacroLine("zone_const {const}, {tileset}")
     sharing: GroupedList = build_consts(row=row)
@@ -668,7 +601,6 @@ def test_pairing_rows_that_share_a_field_is_refused() -> None:
     need(isinstance(error, ValueError), f"raised {error!r}, not ValueError")
 
 
-@expected_failure("the group number is the pair's own field, so no first row may have it")
 def test_pairing_a_position_row_with_a_group_field_is_refused() -> None:
     row: MacroLine = MacroLine("zone_const {const}, {group}")
     taken: GroupedList = build_consts(row=row)
@@ -676,7 +608,6 @@ def test_pairing_a_position_row_with_a_group_field_is_refused() -> None:
     need(isinstance(error, ValueError), f"raised {error!r}, not ValueError")
 
 
-@expected_failure("the group number is the pair's own field, so no second row may have it")
 def test_pairing_a_label_row_with_a_group_field_is_refused() -> None:
     row: MacroLine = MacroLine("zone {label}, {group}")
     taken: PointerTable = build_rows(row=row)
@@ -701,38 +632,32 @@ def build_rows_fixing(pattern: str = ZONE_ROW.pattern, **texts: str) -> PointerT
     return build_rows(row=row)
 
 
-@expected_failure("a fixed label is no label field of the pattern matched by label")
 def test_pairing_needs_the_label_in_the_second_pattern() -> None:
     fixed_label: PointerTable = build_rows_fixing("zone {name}, {tileset}", label="Grove")
     need_pairing_refused(CONSTS, fixed_label)
 
 
-@expected_failure("a key both rows fix is a shared field")
 def test_pairing_rows_that_fix_the_same_key_is_refused() -> None:
     consts: GroupedList = build_consts_fixing(season="SPRING")
     rows: PointerTable = build_rows_fixing(season="FALL")
     need_pairing_refused(consts, rows)
 
 
-@expected_failure("a key the first row fixes and the second writes is a shared field")
 def test_pairing_a_first_row_fixing_a_second_row_field_is_refused() -> None:
     consts: GroupedList = build_consts_fixing(tileset="CAVE")
     need_pairing_refused(consts, ROWS)
 
 
-@expected_failure("a key the second row fixes and the first writes is a shared field")
 def test_pairing_a_second_row_fixing_a_first_row_field_is_refused() -> None:
     rows: PointerTable = build_rows_fixing(width="1")
     need_pairing_refused(CONSTS, rows)
 
 
-@expected_failure("no first row may fix the key of the group number")
 def test_pairing_a_position_row_that_fixes_group_is_refused() -> None:
     consts: GroupedList = build_consts_fixing(group="1")
     need_pairing_refused(consts, ROWS)
 
 
-@expected_failure("no second row may fix the key of the group number")
 def test_pairing_a_label_row_that_fixes_group_is_refused() -> None:
     rows: PointerTable = build_rows_fixing(group="1")
     need_pairing_refused(CONSTS, rows)
@@ -748,7 +673,6 @@ SEASONED_CONSTS: GroupedList = build_consts(row=_SEASONED_ROW)
 WEATHERED_ROWS: PointerTable = build_rows(row=_WEATHERED_ROW)
 
 
-@expected_failure("the pair maps the fields of both rows, fixed ones included, and the group")
 def test_the_pair_maps_the_fields_of_both_rows_and_the_group() -> None:
     zones: Parallel = Parallel(SEASONED_CONSTS, WEATHERED_ROWS)
     found: frozenset[FieldName] = need_done(zones.list_mapped_fields, "listing the fields")
@@ -758,7 +682,6 @@ def test_the_pair_maps_the_fields_of_both_rows_and_the_group() -> None:
     need(found == wanted, f"mapped fields {sorted(found)}, expected {sorted(wanted)}")
 
 
-@expected_failure("a map's entry holds what both its rows stand for and its group's number")
 def test_the_entry_holds_the_values_of_both_rows_and_the_group() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -767,7 +690,6 @@ def test_the_entry_holds_the_values_of_both_rows_and_the_group() -> None:
                      tileset="CAVE", group="1")
 
 
-@expected_failure("the second group is group 2, paired from its own first row")
 def test_a_map_of_the_second_group_is_paired_within_it() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, COPSE)
@@ -775,7 +697,6 @@ def test_a_map_of_the_second_group_is_paired_within_it() -> None:
                      tileset="GATE", group="2")
 
 
-@expected_failure("fixed and default values of both rows are values with no span")
 def test_the_entry_holds_fixed_and_default_values() -> None:
     zones: Parallel = Parallel(SEASONED_CONSTS, WEATHERED_ROWS)
     with load_zones() as tree:
@@ -787,7 +708,6 @@ def test_the_entry_holds_fixed_and_default_values() -> None:
     need(set(entry.spans) == wanted, f"spans of {sorted(entry.spans)}")
 
 
-@expected_failure("an entry is identified by the labelled row and read as its pattern")
 def test_the_entry_stands_on_the_labelled_row() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -797,7 +717,6 @@ def test_the_entry_stands_on_the_labelled_row() -> None:
     need(entry.variant == ZONE_ROW, f"read as {entry.variant}")
 
 
-@expected_failure("each span of an entry is in the file and on the line of its own row")
 def test_the_entry_spans_both_files() -> None:
     found: dict[FieldName, tuple[AsmPath, int, str]] = {}
     with load_zones() as tree:
@@ -820,13 +739,11 @@ def describe_span(tree: LoadedTree, span: Span) -> tuple[AsmPath, int, str]:
     return span.path, line.number, line.code[span.start:span.end]
 
 
-@expected_failure("a map no row names is unreadable, naming the file and the map")
 def test_a_map_with_no_row_is_unreadable() -> None:
     message: str = need_map_unreadable(BRAKE)
     need_naming(message, ROWS_PATH, BRAKE)
 
 
-@expected_failure("a map no row names is told with the rows that cannot be read")
 def test_a_missing_map_names_the_unreadable_rows() -> None:
     rows: tuple[str, ...] = (*ROW_LINES, "\tzone Brake", "\tzone Thicket, TOWN, EXTRA")
     consts: tuple[str, ...] = (*CONST_LINES[:-1], "\tzone_const A, 1, 1", "\tzone_const B, 1, 1")
@@ -836,21 +753,18 @@ def test_a_missing_map_names_the_unreadable_rows() -> None:
     need_naming(message, BRAKE)
 
 
-@expected_failure("two rows naming one map in one group make it unreadable")
 def test_two_rows_of_one_group_naming_a_map_are_unreadable() -> None:
     rows: tuple[str, ...] = (*ROW_LINES[:10], "\tzone Grove, CAVE", *ROW_LINES[11:])
     message: str = need_map_unreadable(GROVE, rows=rows)
     need_naming_rows(message, 10, 11)
 
 
-@expected_failure("two rows naming one map in two groups make it unreadable")
 def test_two_rows_of_two_groups_naming_a_map_are_unreadable() -> None:
     rows: tuple[str, ...] = (*ROW_LINES[:14], "\tzone Grove, GATE")
     message: str = need_map_unreadable(GROVE, rows=rows)
     need_naming_rows(message, 10, 15)
 
 
-@expected_failure("a labelled row that cannot be read changes nothing for the other maps")
 def test_an_unreadable_labelled_row_leaves_other_maps_readable() -> None:
     rows: tuple[str, ...] = (*ROW_LINES[:9], "\tzone Grove", *ROW_LINES[10:])
     with load_zones(rows=rows) as tree:
@@ -872,13 +786,11 @@ def need_group_counts_reported(consts: tuple[str, ...], rows: tuple[str, ...],
          f"{message!r} does not give the counts {const_count} and {row_count}")
 
 
-@expected_failure("more groups in the list paired by position are reported with both counts")
 def test_an_extra_group_of_constants_is_unreadable() -> None:
     consts: tuple[str, ...] = (*CONST_LINES, "\tnewgroup MORE")
     need_group_counts_reported(consts, ROW_LINES, 3, 2)
 
 
-@expected_failure("more groups in the labelled list are reported with both counts")
 def test_an_extra_group_of_rows_is_unreadable() -> None:
     rows: tuple[str, ...] = (*ROW_LINES[:5], "\tdw GroupC", *ROW_LINES[5:], "GroupC:")
     need_group_counts_reported(CONST_LINES, rows, 2, 3)
@@ -899,17 +811,14 @@ def need_length_problem(consts: tuple[str, ...], map: MapLabel, row_number: int,
          f"the entry stands on {entry.path}:{line.number}")
 
 
-@expected_failure("a group with too few constants says so, even for a row that has one")
 def test_a_short_group_of_constants_is_a_problem_of_its_maps() -> None:
     need_length_problem(SHORT_CONSTS, GROVE, 10, "group 1: 1 zone_const, 2 zone rows")
 
 
-@expected_failure("a row with no constant at its place is a problem, not an error")
 def test_a_row_past_the_constants_of_its_group_is_a_problem() -> None:
     need_length_problem(SHORT_CONSTS, GLADE, 11, "group 1: 1 zone_const, 2 zone rows")
 
 
-@expected_failure("a group with too many constants says so")
 def test_a_long_group_of_constants_is_a_problem_of_its_maps() -> None:
     need_length_problem(LONG_CONSTS, GROVE, 10, "group 1: 3 zone_const, 2 zone rows")
 
@@ -921,17 +830,14 @@ def need_second_group_readable(consts: tuple[str, ...]) -> None:
                      tileset="GATE", group="2")
 
 
-@expected_failure("a short group leaves the pairs of the next group as they were")
 def test_a_short_group_does_not_shift_the_next_one() -> None:
     need_second_group_readable(SHORT_CONSTS)
 
 
-@expected_failure("a long group leaves the pairs of the next group as they were")
 def test_a_long_group_does_not_shift_the_next_one() -> None:
     need_second_group_readable(LONG_CONSTS)
 
 
-@expected_failure("an unreadable row at the map's place is the problem of that map")
 def test_an_unreadable_paired_row_is_a_problem() -> None:
     consts: tuple[str, ...] = (*CONST_LINES[:2], "\tzone_const HEATH", *CONST_LINES[3:])
     with load_zones(consts) as tree:
@@ -939,7 +845,6 @@ def test_an_unreadable_paired_row_is_a_problem() -> None:
     need_problem(entry, f"{format_line_place(CONSTS_PATH, 3)}: no shape of the row reads this line")
 
 
-@expected_failure("an unreadable row is no problem of the other maps of its group")
 def test_an_unreadable_row_leaves_its_neighbour_readable() -> None:
     consts: tuple[str, ...] = (*CONST_LINES[:2], "\tzone_const HEATH", *CONST_LINES[3:])
     with load_zones(consts) as tree:
@@ -1160,47 +1065,38 @@ def read_zone_head(heads: Table, tree: LoadedTree, map: MapLabel) -> MappedField
     return entries[0]
 
 
-@expected_failure("both map lists of pokecrystal read into its groups")
 def test_every_group_of_pokecrystal_is_read() -> None:
     need_both_lists_read(VANILLA)
 
 
-@expected_failure("both map lists of polishedcrystal read into its groups")
 def test_every_group_of_polishedcrystal_is_read() -> None:
     need_both_lists_read(POLISHED)
 
 
-@expected_failure("both map lists of Prism read into its groups, one of them empty")
 def test_every_group_of_prism_is_read() -> None:
     need_both_lists_read(PRISM)
 
 
-@expected_failure("every map of pokecrystal is one entry of both its rows")
 def test_every_map_of_pokecrystal_is_read() -> None:
     need_every_map_read(VANILLA)
 
 
-@expected_failure("every map of polishedcrystal is one entry of both its rows")
 def test_every_map_of_polishedcrystal_is_read() -> None:
     need_every_map_read(POLISHED)
 
 
-@expected_failure("every map of Prism is one entry of both its rows")
 def test_every_map_of_prism_is_read() -> None:
     need_every_map_read(PRISM)
 
 
-@expected_failure("every map of pokecrystal is paired with the const its head names")
 def test_pokecrystal_pairs_each_map_with_the_const_of_its_head() -> None:
     need_paired_consts_of_heads(VANILLA)
 
 
-@expected_failure("all but one map of polishedcrystal is paired with its head's const")
 def test_polishedcrystal_pairs_all_but_one_map_with_the_const_of_its_head() -> None:
     need_paired_consts_of_heads(POLISHED)
 
 
-@expected_failure("every map of Prism is paired with the const its head names")
 def test_prism_pairs_each_map_with_the_const_of_its_head() -> None:
     need_paired_consts_of_heads(PRISM)
 
@@ -1208,42 +1104,28 @@ def test_prism_pairs_each_map_with_the_const_of_its_head() -> None:
 # --------------------------------------------------------------------- runner
 
 def collect_tests() -> list[tuple[str, TestFn]]:
-    """Every module-level `test_*` function in definition order, marked or not."""
+    """Every module-level `test_*` function in definition order."""
     return [(name, cast(TestFn, fn)) for name, fn in list(globals().items())
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
-    unexpected: int = 0
+def main() -> int:
+    failed: int = 0
     started: float = time.perf_counter()
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
-        except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
-            continue
         except Exception as exc:
-            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            unexpected += 1
+            detail: str = str(exc) or type(exc).__name__
+            print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
+            failed += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\nrun time {time.perf_counter() - started:.1f}s")
-    print(f"{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
-    return 1 if unexpected else 0
+    print(f"{'FAILURES: ' + str(failed) if failed else 'all ok'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     sys.exit(exit_code)

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from pret_toolkit.asmedit.linemodel.asm_file import AsmFile, DuplicateLabel
-from pret_toolkit.asmedit.linemodel.line import LineId
+from pret_toolkit.asmedit.linemodel.asm_file import AsmFile, DuplicateLabel, LineScope
+from pret_toolkit.asmedit.linemodel.line import Line, LineId
 
 from ...contract.reads import Unreadable
 
@@ -39,3 +39,10 @@ def find_label_id(asm_file: AsmFile, label: str) -> LineId:
         raise Unreadable(f"{asm_file.path}: the label {label} is not defined") from missing
     except DuplicateLabel as duplicate:
         raise Unreadable(str(duplicate)) from duplicate
+
+
+def list_lines_after(asm_file: AsmFile, id: LineId) -> tuple[Line, ...]:
+    """The lines below the line `id`, those of macro definitions left out."""
+    start: Line = asm_file.find_line(id)
+    lines: tuple[Line, ...] = asm_file.get_lines(LineScope.OUTSIDE_MACROS)
+    return tuple(line for line in lines if line.number > start.number)
