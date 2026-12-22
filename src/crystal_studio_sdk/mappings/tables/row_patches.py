@@ -8,8 +8,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
+from typing import TypeAlias
 
 from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
+from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.line import Line, LineId
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText
@@ -17,15 +20,19 @@ from pret_toolkit.asmedit.linemodel.macro_calls.variants import MacroVariants, V
 from pret_toolkit.asmedit.linemodel.patches import RemoveLine, ReplaceColumns, TextPatch
 
 from ..mapping import FilePatch, MappedFields, MappingRefused
-from .head_values import HeadValue
+from .head_values import HeadValue, compute_moved_head_args
 from .list_block import opens_with_label
 from .row_order import RowOrder
+
+#: The values the readable rows of a list will hold once an edit is made.
+_ListValuesAfterEdit: TypeAlias = Callable[[Sequence[MappedFields]], list[FieldValues]]
 
 
 @dataclass(frozen=True)
 class RowList:
-    """The list of one map: its head line and the entries under it."""
+    """The list of one map: its file, its head line and the entries under it."""
 
+    path: AsmPath
     head_line: Line
     entries: list[MappedFields]
 
@@ -44,13 +51,14 @@ class RowEditor:
                         changed: FieldValues) -> list[FilePatch]:
         line: Line = _find_editable_line(asm_file, entry)
         row_patch: ReplaceColumns | None = self._patch_changed_row(line, entry, changed)
-        stripped: dict[FieldName, SourceText] = {
-            name: SourceText(value.strip()) for name, value in changed.items()}
+        stripped: dict[FieldName, SourceText] = _strip_values(changed)
         new_values: FieldValues = {**entry.values, **stripped}
         self._refuse_reordering(entry, new_values)
-        head_patches: list[ReplaceColumns] = self._list_head_patches(entry, new_values)
+        list_values_after: _ListValuesAfterEdit = partial(
+            _list_values_after_edit, edited=entry.line, new_values=new_values)
+        head_patches: list[ReplaceColumns] = self._list_head_patches(list_values_after)
         row_patches: list[ReplaceColumns] = [] if row_patch is None else [row_patch]
-        return _build_file_patches(entry, [*row_patches, *head_patches])
+        return _build_file_patches(entry.path, [*row_patches, *head_patches])
 
     def patch_to_remove(self, asm_file: AsmFile, entry: MappedFields) -> list[FilePatch]:
         line: Line = _find_editable_line(asm_file, entry)
@@ -58,8 +66,10 @@ class RowEditor:
             raise MappingRefused(f"{entry.path}:{line.number}: removing the row would remove "
                                  "its label")
         removal: RemoveLine = RemoveLine(entry.line)
-        head_patches: list[ReplaceColumns] = self._list_head_patches(entry, None)
-        return _build_file_patches(entry, [removal, *head_patches])
+        list_values_after: _ListValuesAfterEdit = partial(
+            _list_values_after_edit, edited=entry.line, new_values=None)
+        head_patches: list[ReplaceColumns] = self._list_head_patches(list_values_after)
+        return _build_file_patches(entry.path, [removal, *head_patches])
 
     def _patch_changed_row(self, line: Line, entry: MappedFields,
                            changed: FieldValues) -> ReplaceColumns | None:
@@ -80,42 +90,25 @@ class RowEditor:
             raise MappingRefused(f"{entry.path}: the rows would not stand in the order "
                                  f"{', '.join(order.values)} of {order.field}")
 
-    def _list_head_patches(self, entry: MappedFields,
-                           new_values: FieldValues | None) -> list[ReplaceColumns]:
-        """The patch of the head, if any, once the row of `entry` holds `new_values`, or is
-        gone when there are none."""
+    def _list_head_patches(self,
+                           list_values_after: _ListValuesAfterEdit) -> list[ReplaceColumns]:
+        """The patch of the head, if any, once the readable rows hold what `list_values_after`
+        gives for them."""
         if not self.derived_head_args:
             return []
         current: RowList = self.read_list()
-        moved: dict[FieldName, SourceText] = self._compute_moved_head_args(
-            current.entries, entry.line, new_values)
+        readable: list[MappedFields] = [row for row in current.entries if not row.problem]
+        before: list[FieldValues] = [row.values for row in readable]
+        after: list[FieldValues] = list_values_after(readable)
+        moved: dict[FieldName, SourceText] = compute_moved_head_args(
+            self.derived_head_args, before, after)
         if not moved:
             return []
         if any(row.problem for row in current.entries):
-            raise MappingRefused(f"{entry.path}: the head cannot be computed while a row of "
+            raise MappingRefused(f"{current.path}: the head cannot be computed while a row of "
                                  "the list cannot be read")
         patch: ReplaceColumns | None = self.head.patch_changed_args(current.head_line, moved)
         return [] if patch is None else [patch]
-
-    def _compute_moved_head_args(self, entries: Sequence[MappedFields], edited: LineId,
-                                 new_values: FieldValues | None) -> dict[FieldName, SourceText]:
-        """The derived head arguments that differ between the readable rows as they are and
-        as they will be."""
-        readable: list[MappedFields] = [row for row in entries if not row.problem]
-        before: list[FieldValues] = [row.values for row in readable]
-        after: list[FieldValues] = []
-        for row in readable:
-            if row.line != edited:
-                after.append(row.values)
-            elif new_values is not None:
-                after.append(new_values)
-        moved: dict[FieldName, SourceText] = {}
-        for name, compute_value in self.derived_head_args.items():
-            value: SourceText = compute_value(after)
-            previous: SourceText = compute_value(before)
-            if value != previous:
-                moved[name] = value
-        return moved
 
 
 def _find_editable_line(asm_file: AsmFile, entry: MappedFields) -> Line:
@@ -127,6 +120,23 @@ def _find_editable_line(asm_file: AsmFile, entry: MappedFields) -> Line:
         raise MappingRefused(f"{entry.path}: the line of the row is no longer in the file") from gone
 
 
+def _strip_values(values: FieldValues) -> dict[FieldName, SourceText]:
+    return {name: SourceText(value.strip()) for name, value in values.items()}
+
+
+def _list_values_after_edit(rows: Sequence[MappedFields], edited: LineId,
+                            new_values: FieldValues | None) -> list[FieldValues]:
+    """The values of `rows` once the row on line `edited` holds `new_values`, or is gone when
+    there are none."""
+    after: list[FieldValues] = []
+    for row in rows:
+        if row.line != edited:
+            after.append(row.values)
+        elif new_values is not None:
+            after.append(new_values)
+    return after
+
+
 def _stand_in_order(values: Sequence[SourceText | None], order: RowOrder) -> bool:
     """Whether every value is one of the order's and none stands before an earlier one."""
     ranks: list[int] = [order.values.index(value) for value in values
@@ -134,5 +144,5 @@ def _stand_in_order(values: Sequence[SourceText | None], order: RowOrder) -> boo
     return len(ranks) == len(values) and ranks == sorted(ranks)
 
 
-def _build_file_patches(entry: MappedFields, patches: Sequence[TextPatch]) -> list[FilePatch]:
-    return [FilePatch(entry.path, patch) for patch in patches]
+def _build_file_patches(path: AsmPath, patches: Sequence[TextPatch]) -> list[FilePatch]:
+    return [FilePatch(path, patch) for patch in patches]

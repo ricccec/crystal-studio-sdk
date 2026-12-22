@@ -73,4 +73,4 @@ class Table(EntityFieldMapping):
         reader: RowReader = RowReader(asm_file.path, map, self.rows, self.allow,
                                       self.unreadable_rows)
         entries: list[MappedFields] = reader.read_block(block)
-        return RowList(head_line, entries)
+        return RowList(asm_file.path, head_line, entries)
