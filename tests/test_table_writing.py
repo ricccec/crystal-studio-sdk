@@ -12,12 +12,7 @@ applied to the held versions only: no pinned tree is written to.
 
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
-A test of behaviour that is not built yet is a strict expected failure: it must fail on
-its own assertion, or on the `NotImplementedError` of the call it reaches, and a marked
-test that passes fails the file.
-
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_table_writing.py              # markers honoured
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_table_writing.py --runxfail   # markers ignored
+    PYTHONDONTWRITEBYTECODE=1 python tests/test_table_writing.py
 """
 
 from __future__ import annotations
@@ -72,7 +67,6 @@ if TYPE_CHECKING:
     from .table_declarations import EventList
 
 TestFn = Callable[[], None]
-_EXPECTED_FAILURES: dict[str, str] = {}
 
 SAMPLE_SIZE: int = 3
 
@@ -81,13 +75,6 @@ POLISHED_CONNECTION_COUNT: int = 206
 PRISM_CONNECTION_COUNT: int = 86
 CRYSTAL_OFFSET_FIELD: FieldName = FieldName("offset")
 PRISM_OFFSET_FIELD: FieldName = FieldName("a")
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
 
 
 def need(condition: bool, message: str) -> None:
@@ -228,7 +215,6 @@ def take_line_away(tree: LoadedTree, entry: MappedFields) -> None:
 
 # ------------------------------------------------------------------- changes
 
-@expected_failure("a changed argument replaces exactly its columns, spacing and comment kept")
 def test_a_changed_argument_replaces_exactly_its_columns() -> None:
     lines: tuple[str, ...] = (*LIST_START, "\tthing_event  9,  8 ; far", "\tthing_event 1, 2")
     changed: dict[FieldName, SourceText] = named(y="12")
@@ -245,7 +231,6 @@ def test_a_changed_argument_replaces_exactly_its_columns() -> None:
     need_lines(found, *LIST_START, "\tthing_event  9,  12 ; far", "\tthing_event 1, 2")
 
 
-@expected_failure("the values an entry already has patch nothing")
 def test_the_same_values_give_no_patch() -> None:
     lines: tuple[str, ...] = (*LIST_START, "\tthing_event  9,  8 ; far", "\tpost_event 5",
                               "\tsign_event 1, BOARD, -1")
@@ -255,21 +240,18 @@ def test_the_same_values_give_no_patch() -> None:
     need(written == [[], [], []], f"patched {written}")
 
 
-@expected_failure("a shorthand row keeps its macro when the changed values fit it")
 def test_a_shorthand_keeps_its_macro_when_the_change_fits() -> None:
     changed: dict[FieldName, SourceText] = named(x="6")
     found: list[str] = change_row(THINGS, LIST_PATH, 0, changed, *LIST_START, "\tpost_event 5 ; here")
     need_lines(found, *LIST_START, "\tpost_event 6 ; here")
 
 
-@expected_failure("a shorthand row becomes the long form when the changed values do not fit it")
 def test_a_shorthand_becomes_the_long_form_when_the_change_does_not_fit() -> None:
     changed: dict[FieldName, SourceText] = named(kind="BOARD")
     found: list[str] = change_row(THINGS, LIST_PATH, 0, changed, *LIST_START, "\tpost_event 5 ; here")
     need_lines(found, *LIST_START, "\tsign_event 5, BOARD, -1 ; here")
 
 
-@expected_failure("a value that is not one argument is refused as the macro line refuses it")
 def test_a_value_the_row_cannot_be_written_with_raises_the_macro_line_error() -> None:
     changed: dict[FieldName, SourceText] = named(x="1, 2")
     lines: tuple[str, ...] = (*LIST_START, "\tthing_event 9, 8")
@@ -278,7 +260,6 @@ def test_a_value_the_row_cannot_be_written_with_raises_the_macro_line_error() ->
     need(isinstance(error, MacroLineError), f"raised {error!r}, not MacroLineError")
 
 
-@expected_failure("changing a row behind a local label keeps the label")
 def test_changing_a_row_behind_a_local_label_keeps_the_label() -> None:
     changed: dict[FieldName, SourceText] = named(x="7")
     found: list[str] = change_row(THINGS, LIST_PATH, 0, changed, *LIST_START, ".x: thing_event 3, 4")
@@ -287,7 +268,6 @@ def test_changing_a_row_behind_a_local_label_keeps_the_label() -> None:
 
 # ------------------------------------------------------------------ removals
 
-@expected_failure("a removal deletes the row's line and nothing else")
 def test_a_removal_deletes_one_line() -> None:
     kept_before: tuple[str, ...] = (*LIST_START, "; near", "\tthing_event 1, 1")
     kept_after: tuple[str, ...] = ("", "\tthing_event 3, 3", "\tdef_others", "\tthing_event 2, 2")
@@ -296,27 +276,23 @@ def test_a_removal_deletes_one_line() -> None:
     need_lines(found, *kept_before, *kept_after)
 
 
-@expected_failure("a row behind a label is not removed, since the label would go with it")
 def test_removing_a_row_behind_a_local_label_is_refused() -> None:
     need_removal_refused(THINGS, LIST_PATH, 0, *LIST_START, ".x: thing_event 3, 4")
 
 
 # ---------------------------------------------- entries that cannot be edited
 
-@expected_failure("an unreadable row is not changed")
 def test_changing_a_problem_entry_is_refused() -> None:
     lines: tuple[str, ...] = (*LIST_START, "\tthing_event 2")
     changed: dict[FieldName, SourceText] = named(x="5")
     need_refusal(lambda: change_row(THINGS, LIST_PATH, 0, changed, *lines), str(LIST_PATH))
 
 
-@expected_failure("an unreadable row is not removed")
 def test_removing_a_problem_entry_is_refused() -> None:
     lines: tuple[str, ...] = (*LIST_START, "\todd_event 1")
     need_refusal(lambda: remove_row(THINGS, LIST_PATH, 0, *lines), str(LIST_PATH))
 
 
-@expected_failure("changing an entry whose line is gone is refused")
 def test_changing_an_entry_whose_line_is_gone_is_refused() -> None:
     changed: dict[FieldName, SourceText] = named(x="5")
     with load_files({LIST_PATH: (*LIST_START, "\tthing_event 1, 1")}) as tree:
@@ -325,7 +301,6 @@ def test_changing_an_entry_whose_line_is_gone_is_refused() -> None:
         need_refusal(lambda: THINGS.patch_to_change(tree, entry, changed), str(LIST_PATH))
 
 
-@expected_failure("removing an entry whose line is gone is refused")
 def test_removing_an_entry_whose_line_is_gone_is_refused() -> None:
     with load_files({LIST_PATH: (*LIST_START, "\tthing_event 1, 1")}) as tree:
         entry: MappedFields = THINGS.read_entries(tree, MAP)[0]
@@ -340,60 +315,51 @@ UNORDERED_LINKS: tuple[str, ...] = ("\tmap_head Grove, 1", "\tlink south, AAA", 
                                     "\tlink west, CCC")
 
 
-@expected_failure("a change that keeps the rows in order rewrites the row where it stands")
 def test_a_change_that_keeps_the_order_rewrites_the_row_in_place() -> None:
     changed: dict[FieldName, SourceText] = named(direction="east")
     found: list[str] = change_row(LINKS, LINKS_PATH, 1, changed, *ORDERED_LINKS)
     need_lines(found, "\tmap_head Grove, 1", "\tlink north, AAA", "\tlink east, BBB")
 
 
-@expected_failure("a new direction is ordered and written without the spaces around it")
 def test_a_direction_given_with_spaces_is_ordered_and_written_without_them() -> None:
     changed: dict[FieldName, SourceText] = named(direction=" east ")
     found: list[str] = change_row(LINKS, LINKS_PATH, 1, changed, *ORDERED_LINKS)
     need_lines(found, "\tmap_head Grove, 1", "\tlink north, AAA", "\tlink east, BBB")
 
 
-@expected_failure("two rows may hold the same direction")
 def test_a_change_to_a_direction_another_row_holds_is_allowed() -> None:
     changed: dict[FieldName, SourceText] = named(direction="north")
     found: list[str] = change_row(LINKS, LINKS_PATH, 1, changed, *ORDERED_LINKS)
     need_lines(found, "\tmap_head Grove, 1", "\tlink north, AAA", "\tlink north, BBB")
 
 
-@expected_failure("a change that would put the rows out of order is refused")
 def test_a_change_that_reorders_the_rows_is_refused() -> None:
     changed: dict[FieldName, SourceText] = named(direction="east")
     need_change_refused(LINKS, LINKS_PATH, 0, changed, *ORDERED_LINKS)
 
 
-@expected_failure("a direction outside the order is refused")
 def test_a_direction_outside_the_order_is_refused() -> None:
     changed: dict[FieldName, SourceText] = named(direction="up")
     need_change_refused(LINKS, LINKS_PATH, 1, changed, *ORDERED_LINKS)
 
 
-@expected_failure("a new direction is refused beside a row whose direction is outside the order")
 def test_a_direction_change_beside_a_row_outside_the_order_is_refused() -> None:
     changed: dict[FieldName, SourceText] = named(direction="east")
     need_change_refused(LINKS, LINKS_PATH, 1, changed, "\tmap_head Grove, 1", "\tlink up, AAA",
                         "\tlink south, BBB")
 
 
-@expected_failure("a new direction is refused in a list out of order above the changed row")
 def test_a_direction_change_in_a_list_out_of_order_elsewhere_is_refused() -> None:
     changed: dict[FieldName, SourceText] = named(direction="east")
     need_change_refused(LINKS, LINKS_PATH, 2, changed, *UNORDERED_LINKS)
 
 
-@expected_failure("a new direction is refused beside a row that cannot be read")
 def test_a_direction_change_beside_a_problem_row_is_refused() -> None:
     changed: dict[FieldName, SourceText] = named(direction="east")
     need_change_refused(LINKS, LINKS_PATH, 1, changed, "\tmap_head Grove, 1", "\tlink north",
                         "\tlink south, BBB")
 
 
-@expected_failure("another argument changes in a list already out of order")
 def test_another_argument_changes_in_a_list_out_of_order() -> None:
     changed: dict[FieldName, SourceText] = named(direction=" north ", target="DDD")
     found: list[str] = change_row(LINKS, LINKS_PATH, 1, changed, *UNORDERED_LINKS)
@@ -406,7 +372,6 @@ def test_another_argument_changes_in_a_list_out_of_order() -> None:
 MEADOW_LINKS: tuple[str, ...] = ("\tmap_head Meadow, NORTH", "\tlink north, MMM", "")
 
 
-@expected_failure("a changed direction rewrites the flags on the head of the same map")
 def test_a_change_rewrites_the_derived_head_argument() -> None:
     table: Table = build_flagged_links(_DIRECTION_ORDER)
     changed: dict[FieldName, SourceText] = named(direction="west")
@@ -417,7 +382,6 @@ def test_a_change_rewrites_the_derived_head_argument() -> None:
                "\tlink west, BBB")
 
 
-@expected_failure("a removed row leaves the flags on the head of the same map")
 def test_a_removal_rewrites_the_derived_head_argument() -> None:
     table: Table = build_flagged_links(_DIRECTION_ORDER)
     found: list[str] = remove_row(table, LINKS_PATH, 0, *MEADOW_LINKS,
@@ -426,14 +390,12 @@ def test_a_removal_rewrites_the_derived_head_argument() -> None:
     need_lines(found, *MEADOW_LINKS, "\tmap_head Grove, SOUTH ; two", "\tlink south, BBB")
 
 
-@expected_failure("removing the last row writes the empty value on the head")
 def test_removing_the_last_row_writes_the_empty_value() -> None:
     table: Table = build_flagged_links()
     found: list[str] = remove_row(table, LINKS_PATH, 0, "\tmap_head Grove, NORTH", "\tlink north, AAA")
     need_lines(found, "\tmap_head Grove, 0")
 
 
-@expected_failure("a head already right is not patched by a change of another argument")
 def test_a_head_already_right_is_not_patched() -> None:
     table: Table = build_flagged_links()
     changed: dict[FieldName, SourceText] = named(target="ZZZ")
@@ -444,7 +406,6 @@ def test_a_head_already_right_is_not_patched() -> None:
     need(patched == [entry.line], f"patched {patches}")
 
 
-@expected_failure("a wrong head is left as it is by a change that moves no derived value")
 def test_a_wrong_head_is_left_by_a_change_of_another_argument() -> None:
     table: Table = build_flagged_links()
     changed: dict[FieldName, SourceText] = named(target="ZZZ")
@@ -453,7 +414,6 @@ def test_a_wrong_head_is_left_by_a_change_of_another_argument() -> None:
     need_lines(found, "\tmap_head Grove, EAST", "\tlink north, ZZZ")
 
 
-@expected_failure("spaces around an unchanged direction do not reach the head")
 def test_an_unchanged_direction_given_with_spaces_leaves_a_wrong_head() -> None:
     table: Table = build_flagged_links()
     changed: dict[FieldName, SourceText] = named(direction=" north ", target="ZZZ")
@@ -462,7 +422,6 @@ def test_an_unchanged_direction_given_with_spaces_leaves_a_wrong_head() -> None:
     need_lines(found, "\tmap_head Grove, EAST", "\tlink north, ZZZ")
 
 
-@expected_failure("of two derived arguments only the one the edit moves is written")
 def test_only_the_derived_argument_the_edit_moves_is_written() -> None:
     table: Table = build_two_argument_links()
     changed: dict[FieldName, SourceText] = named(target="ZZZ")
@@ -471,7 +430,6 @@ def test_only_the_derived_argument_the_edit_moves_is_written() -> None:
     need_lines(found, "\tmap_head Grove, EAST, ZZZ", "\tlink north, ZZZ")
 
 
-@expected_failure("a change that moves no derived value goes through beside a problem row")
 def test_a_change_that_moves_no_derived_value_goes_through_beside_a_problem_row() -> None:
     table: Table = build_flagged_links()
     changed: dict[FieldName, SourceText] = named(target="ZZZ")
@@ -480,7 +438,6 @@ def test_a_change_that_moves_no_derived_value_goes_through_beside_a_problem_row(
     need_lines(found, "\tmap_head Grove, NORTH | SOUTH", "\tlink north, ZZZ", "\tlink south")
 
 
-@expected_failure("a removal that moves no derived value goes through beside a problem row")
 def test_a_removal_that_moves_no_derived_value_goes_through_beside_a_problem_row() -> None:
     derived: dict[FieldName, HeadValue] = {FieldName("dirs"): name_last_target}
     table: Table = replace(LINKS, head=_FLAGGED_HEAD, order=None, derived_head_args=derived)
@@ -489,7 +446,6 @@ def test_a_removal_that_moves_no_derived_value_goes_through_beside_a_problem_row
     need_lines(found, "\tmap_head Grove, CCC", "\tlink south", "\tlink west, CCC")
 
 
-@expected_failure("a change that moves a derived value is refused beside a problem row")
 def test_a_change_that_moves_a_derived_value_beside_a_problem_row_is_refused() -> None:
     table: Table = build_flagged_links()
     changed: dict[FieldName, SourceText] = named(direction="east")
@@ -497,7 +453,6 @@ def test_a_change_that_moves_a_derived_value_beside_a_problem_row_is_refused() -
                         "\tlink north, AAA", "\tlink south")
 
 
-@expected_failure("a removal that moves a derived value is refused beside a problem row")
 def test_a_removal_that_moves_a_derived_value_beside_a_problem_row_is_refused() -> None:
     table: Table = build_flagged_links()
     need_removal_refused(table, LINKS_PATH, 0, "\tmap_head Grove, NORTH | SOUTH", "\tlink north, AAA",
@@ -510,7 +465,6 @@ def build_link_values(*directions: str) -> list[FieldValues]:
     return [named(direction=direction, target="AAA") for direction in directions]
 
 
-@expected_failure("the directions are joined in the order of the rows, upper-cased when asked")
 def test_direction_flags_are_joined_in_row_order_upper_cased() -> None:
     join: HeadValue = join_direction_flags(" | ", upper=True, empty="0")
     rows: list[FieldValues] = build_link_values("east", "north")
@@ -518,7 +472,6 @@ def test_direction_flags_are_joined_in_row_order_upper_cased() -> None:
     need(joined == "EAST | NORTH", f"joined {joined!r}")
 
 
-@expected_failure("the directions are joined as written when no upper case is asked")
 def test_direction_flags_are_kept_as_written_without_upper_case() -> None:
     join: HeadValue = join_direction_flags("+", upper=False, empty="none")
     rows: list[FieldValues] = build_link_values("west", "East")
@@ -526,7 +479,6 @@ def test_direction_flags_are_kept_as_written_without_upper_case() -> None:
     need(joined == "west+East", f"joined {joined!r}")
 
 
-@expected_failure("no row gives the empty value")
 def test_direction_flags_of_no_row_are_the_empty_value() -> None:
     join: HeadValue = join_direction_flags(" | ", upper=True, empty="none")
     joined: SourceText = join([])
@@ -547,7 +499,6 @@ def build_column_patch(tree: LoadedTree, path: AsmPath, number: int, start: int,
     return FilePatch(path, columns)
 
 
-@expected_failure("patches are applied to each file they name, whatever their order")
 def test_patches_over_two_files_are_all_applied() -> None:
     with load_files(TWO_FILES) as tree:
         first_line: Line = tree.read_file(LINKS_PATH).lines[0]
@@ -575,7 +526,6 @@ def need_nothing_replaced(tree: LoadedTree, patches: list[FilePatch]) -> None:
     need(not changed, f"replaced all the same: {changed}")
 
 
-@expected_failure("a patch that does not fit the second file leaves the first one as it was")
 def test_a_patch_error_in_the_second_file_leaves_the_first_unreplaced() -> None:
     with load_files(TWO_FILES) as tree:
         fitting: FilePatch = build_column_patch(tree, LINKS_PATH, 0, 0, 1, "A")
@@ -583,7 +533,6 @@ def test_a_patch_error_in_the_second_file_leaves_the_first_unreplaced() -> None:
         need_nothing_replaced(tree, [fitting, too_wide])
 
 
-@expected_failure("two patches of one file that overlap are refused")
 def test_overlapping_patches_of_one_file_are_refused() -> None:
     with load_files(TWO_FILES) as tree:
         first: FilePatch = build_column_patch(tree, LINKS_PATH, 0, 0, 3, "ALP")
@@ -700,23 +649,19 @@ def need_event_lists_unchanged(folder: str, tables: dict[EventList, Table],
         need_nothing_written(folder, name, result, oracle_count, pinned_counts[name])
 
 
-@expected_failure("no connection of pokecrystal is patched by the values it has")
 def test_no_connection_of_pokecrystal_is_patched_by_its_own_values() -> None:
     need_connections_unchanged("pokecrystal", VANILLA_CONNECTIONS, "map_attributes", VANILLA_CONNECTION_COUNT)
 
 
-@expected_failure("no connection of polishedcrystal is patched by the values it has")
 def test_no_connection_of_polishedcrystal_is_patched_by_its_own_values() -> None:
     need_connections_unchanged("polishedcrystal", POLISHED_CONNECTIONS, "map_attributes", POLISHED_CONNECTION_COUNT)
 
 
-@expected_failure("no connection of Prism, nor its head, is patched by the values it has")
 def test_no_connection_of_prism_is_patched_by_its_own_values() -> None:
     table: Table = build_prism_connections_with_flags()
     need_connections_unchanged("pokeprism", table, "map_header_2", PRISM_CONNECTION_COUNT)
 
 
-@expected_failure("no event row of pokecrystal is patched by the values it has")
 def test_no_event_row_of_pokecrystal_is_patched_by_its_own_values() -> None:
     words: dict[EventList, tuple[str, ...]] = {
         name: (word,) for name, word in _VANILLA_ROW_WORDS.items()}
@@ -724,7 +669,6 @@ def test_no_event_row_of_pokecrystal_is_patched_by_its_own_values() -> None:
     need_event_lists_unchanged("pokecrystal", VANILLA_EVENT_LISTS, words, counts)
 
 
-@expected_failure("no readable event row of polishedcrystal is patched by the values it has")
 def test_no_event_row_of_polishedcrystal_is_patched_by_its_own_values() -> None:
     words: dict[EventList, tuple[str, ...]] = {
         name: (word,) for name, word in _VANILLA_ROW_WORDS.items()}
@@ -782,19 +726,16 @@ def need_offsets_changed_and_restored(folder: str, table: Table, head_word: str,
          f"{folder}: {total} changed, {oracle_count} in the file, {pinned_count} expected")
 
 
-@expected_failure("changing a connection of pokecrystal differs on its line alone, and undoes")
 def test_every_connection_of_pokecrystal_changes_on_its_line_alone() -> None:
     need_offsets_changed_and_restored("pokecrystal", VANILLA_CONNECTIONS, "map_attributes",
                                       CRYSTAL_OFFSET_FIELD, VANILLA_CONNECTION_COUNT)
 
 
-@expected_failure("changing a connection of polishedcrystal differs on its line alone, and undoes")
 def test_every_connection_of_polishedcrystal_changes_on_its_line_alone() -> None:
     need_offsets_changed_and_restored("polishedcrystal", POLISHED_CONNECTIONS, "map_attributes",
                                       CRYSTAL_OFFSET_FIELD, POLISHED_CONNECTION_COUNT)
 
 
-@expected_failure("changing a connection of Prism differs on its line alone, and undoes")
 def test_every_connection_of_prism_changes_on_its_line_alone() -> None:
     table: Table = build_prism_connections_with_flags()
     need_offsets_changed_and_restored("pokeprism", table, "map_header_2", PRISM_OFFSET_FIELD,
@@ -842,7 +783,6 @@ def build_text_without(original: list[str], row: RawConnection) -> list[str]:
     return expected
 
 
-@expected_failure("removing a connection of Prism takes its line and rewrites the flags of its head")
 def test_every_connection_of_prism_is_removed_with_its_flag() -> None:
     table: Table = build_prism_connections_with_flags()
     root: Path = require_tree_root("pokeprism")
@@ -873,36 +813,21 @@ def collect_tests() -> list[tuple[str, TestFn]]:
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
-    unexpected: int = 0
+def main() -> int:
+    failed: int = 0
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
-        except (AssertionError, NotImplementedError) as exc:
-            detail: str = str(exc) or type(exc).__name__
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
-                unexpected += 1
-            continue
         except Exception as exc:
-            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            unexpected += 1
+            detail: str = str(exc) or type(exc).__name__
+            print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
+            failed += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
-    print(f"\n{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
-    return 1 if unexpected else 0
+        print(f"  ok   {name}")
+    print(f"\n{'FAILURES: ' + str(failed) if failed else 'all ok'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     sys.exit(exit_code)

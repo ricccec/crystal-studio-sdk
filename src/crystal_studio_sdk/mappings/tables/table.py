@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 
 from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath
@@ -19,6 +20,7 @@ from .entries import RowReader
 from .head_values import HeadValue
 from .list_block import find_head_line, list_block_lines
 from .row_order import RowOrder
+from .row_patches import RowList, RowEditor
 
 
 @dataclass(frozen=True)
@@ -42,10 +44,7 @@ class Table(EntityFieldMapping):
         return frozenset(names)
 
     def read_entries(self, files: ParsedTree, map: MapLabel) -> list[MappedFields]:
-        path: AsmPath = AsmPath(self.file.format(label=map))
-        asm_file: AsmFile = files.read_file(path)
-        head_line: Line = find_head_line(asm_file, self.head, map, self.after_label)
-        return self._read_rows(asm_file, map, head_line)
+        return self._read_list(files, map).entries
 
     def patch_to_add(self, files: ParsedTree, map: MapLabel,
                      values: FieldValues) -> list[FilePatch]:
@@ -53,14 +52,25 @@ class Table(EntityFieldMapping):
 
     def patch_to_change(self, files: ParsedTree, entry: MappedFields,
                         changed: FieldValues) -> list[FilePatch]:
-        raise NotImplementedError
+        asm_file: AsmFile = files.read_file(entry.path)
+        editor: RowEditor = self._build_row_editor(files, entry.map)
+        return editor.patch_to_change(asm_file, entry, changed)
 
     def patch_to_remove(self, files: ParsedTree, entry: MappedFields) -> list[FilePatch]:
-        raise NotImplementedError
+        asm_file: AsmFile = files.read_file(entry.path)
+        editor: RowEditor = self._build_row_editor(files, entry.map)
+        return editor.patch_to_remove(asm_file, entry)
 
-    def _read_rows(self, asm_file: AsmFile, map: MapLabel,
-                   head_line: Line) -> list[MappedFields]:
+    def _build_row_editor(self, files: ParsedTree, map: MapLabel) -> RowEditor:
+        read_list: Callable[[], RowList] = partial(self._read_list, files, map)
+        return RowEditor(self.head, self.rows, self.order, self.derived_head_args, read_list)
+
+    def _read_list(self, files: ParsedTree, map: MapLabel) -> RowList:
+        path: AsmPath = AsmPath(self.file.format(label=map))
+        asm_file: AsmFile = files.read_file(path)
+        head_line: Line = find_head_line(asm_file, self.head, map, self.after_label)
         block: tuple[Line, ...] = list_block_lines(asm_file, head_line, self.head, self.ends)
         reader: RowReader = RowReader(asm_file.path, map, self.rows, self.allow,
                                       self.unreadable_rows)
-        return reader.read_block(block)
+        entries: list[MappedFields] = reader.read_block(block)
+        return RowList(head_line, entries)

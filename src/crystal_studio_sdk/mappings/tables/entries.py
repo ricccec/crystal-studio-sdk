@@ -54,7 +54,7 @@ class RowReader:
     def _read_row(self, variants: MacroVariants, line: Line) -> MappedFields:
         candidates: tuple[VariantRead, ...] = variants.read_candidates(self.path, line)
         if len(candidates) != 1:
-            reason: str = _describe_candidate_count(candidates)
+            reason: str = _explain_unread_row(candidates)
             return self._build_problem_entry(line, reason)
         read: VariantRead = candidates[0]
         return MappedFields(self.map, self.path, line.id, read.values, read.spans, read.variant)
@@ -64,7 +64,7 @@ class RowReader:
         return MappedFields(self.map, self.path, line.id, {}, {}, None, problem)
 
 
-def _describe_candidate_count(candidates: tuple[VariantRead, ...]) -> str:
+def _explain_unread_row(candidates: tuple[VariantRead, ...]) -> str:
     """Why a row read by none or by several of its shapes is not read."""
     if not candidates:
         return "no shape of the row reads this line"

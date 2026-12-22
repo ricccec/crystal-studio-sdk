@@ -18,17 +18,28 @@ from ...contract.names import MapLabel
 from ...contract.reads import Unreadable
 
 #: The indent of a line and the label it may open with: `Label:`, `Label::` or `.local:`.
-_LEADING_LABEL: re.Pattern[str] = re.compile(r"\s*(?:\.?[A-Za-z_][A-Za-z0-9_#@$]*::?\s+)?")
+_LEADING_LABEL: re.Pattern[str] = re.compile(r"\s*(?P<label>\.?[A-Za-z_][A-Za-z0-9_#@$]*::?\s+)?")
 #: The head field that says which map a list belongs to.
 _MAP_FIELD: FieldName = FieldName("label")
 
 
 def find_line_word(code: str) -> str:
     """The first word of `code` past a leading label, empty when there is none."""
-    label: re.Match[str] | None = _LEADING_LABEL.match(code)
-    assert label is not None, "every part of the pattern is optional, so it matches any text"
-    words: list[str] = code[label.end():].split(maxsplit=1)
+    opening: re.Match[str] = _match_leading_label(code)
+    words: list[str] = code[opening.end():].split(maxsplit=1)
     return words[0] if words else ""
+
+
+def opens_with_label(code: str) -> bool:
+    """Whether a label stands before the rest of the line."""
+    opening: re.Match[str] = _match_leading_label(code)
+    return opening.group("label") is not None
+
+
+def _match_leading_label(code: str) -> re.Match[str]:
+    opening: re.Match[str] | None = _LEADING_LABEL.match(code)
+    assert opening is not None, "every part of the pattern is optional, so it matches any text"
+    return opening
 
 
 def find_head_line(asm_file: AsmFile, head: MacroLine, map: MapLabel,
