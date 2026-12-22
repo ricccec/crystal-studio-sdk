@@ -14,7 +14,7 @@ from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 from pret_toolkit.asmedit.linemodel.patches import TextPatch
 
 from ..contract.names import MapLabel
-from .parsed_tree import ParsedTree
+from .parsed_tree import ParsedTree, TreePath
 
 #: The field that says which map a line belongs to.
 MAP_FIELD: FieldName = FieldName("label")
@@ -34,9 +34,21 @@ class MappedFields:
 
 
 @dataclass(frozen=True)
+class WriteFile:
+    """The whole file, made when it is missing."""
+
+    content: bytes
+
+
+@dataclass(frozen=True)
+class DeleteFile:
+    pass
+
+
+@dataclass(frozen=True)
 class FilePatch:
-    path: AsmPath
-    patch: TextPatch
+    path: TreePath
+    patch: TextPatch | WriteFile | DeleteFile
 
 
 class MappingRefused(ValueError):

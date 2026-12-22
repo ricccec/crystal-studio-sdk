@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import NewType, Protocol, TypeAlias
 
 from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath
@@ -11,9 +12,26 @@ from pret_toolkit.asmedit.linemodel.parse import parse_asm_file
 
 from ..contract.reads import Unreadable
 
+#: A file of the tree that is not read as asm.
+DataPath = NewType("DataPath", str)
+TreePath: TypeAlias = AsmPath | DataPath
+
+
+@dataclass(frozen=True)
+class SavedFile:
+    """What a `LoadedTree` held for one file."""
+
+    path: TreePath
+    held: AsmFile | bytes | None
+    was_held: bool
+
 
 class ParsedTree(Protocol):
     def read_file(self, path: AsmPath) -> AsmFile: ...
+
+    def measure_file(self, path: TreePath) -> int: ...
+
+    def has_file(self, path: TreePath) -> bool: ...
 
 
 class LoadedTree(ParsedTree):
@@ -32,6 +50,27 @@ class LoadedTree(ParsedTree):
 
     def replace_file(self, file: AsmFile) -> None:
         self._files[file.path] = file
+
+    def measure_file(self, path: TreePath) -> int:
+        raise NotImplementedError
+
+    def has_file(self, path: TreePath) -> bool:
+        raise NotImplementedError
+
+    def read_content(self, path: TreePath) -> bytes | None:
+        raise NotImplementedError
+
+    def write_file(self, path: TreePath, content: bytes) -> None:
+        raise NotImplementedError
+
+    def delete_file(self, path: TreePath) -> None:
+        raise NotImplementedError
+
+    def save_file(self, path: TreePath) -> SavedFile:
+        raise NotImplementedError
+
+    def restore_file(self, saved: SavedFile) -> None:
+        raise NotImplementedError
 
     def _parse_file(self, path: AsmPath) -> AsmFile:
         try:

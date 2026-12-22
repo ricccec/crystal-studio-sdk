@@ -20,10 +20,33 @@ from .parsed_tree import LoadedTree
 #: Put after a map's label to name the map an entry is added again for.
 _COPY_SUFFIX: str = "Copy"
 
-#: What goes wrong when an entry is added and then removed, keeping in the last argument the
-#: version of each file patched.
+
+class _VersionsBefore:
+    """What each file of a tree held before the first patch applied through here."""
+
+    def __init__(self, files: LoadedTree) -> None:
+        self._files: LoadedTree = files
+        self._versions: dict[AsmPath, AsmFile] = {}
+
+    def apply_keeping_versions(self, patches: Sequence[FilePatch]) -> None:
+        for file_patch in patches:
+            path: AsmPath = AsmPath(file_patch.path)
+            if path not in self._versions:
+                self._versions[path] = self._files.read_file(path)
+        apply_file_patches(self._files, patches)
+
+    def list_changed_paths(self) -> list[AsmPath]:
+        return [path for path, version in self._versions.items()
+                if self._files.read_file(path).render_text() != version.render_text()]
+
+    def restore_all(self) -> None:
+        for version in self._versions.values():
+            self._files.replace_file(version)
+
+
+#: What goes wrong when an entry is added and then removed, patching through the last argument.
 _LossFinder: TypeAlias = Callable[
-    [EntityFieldMapping, LoadedTree, MappedFields, dict[AsmPath, AsmFile]], str | None]
+    [EntityFieldMapping, LoadedTree, MappedFields, _VersionsBefore], str | None]
 
 
 def check_round_trip(mapping: EntityFieldMapping, files: LoadedTree,
@@ -56,7 +79,7 @@ def _list_entry_failures(mapping: EntityFieldMapping, files: LoadedTree, entry: 
     """The failures of one entry. The files hold the versions they held before on return."""
     line: Line = files.read_file(entry.path).find_line(entry.line)
     place: str = f"{entry.path}:{line.number} (map {entry.map})"
-    versions_before: dict[AsmPath, AsmFile] = {}
+    versions_before: _VersionsBefore = _VersionsBefore(files)
     found: list[str | None] = []
     try:
         rewrite: str | None = _find_rewrite_of_unchanged_values(mapping, files, entry)
@@ -66,8 +89,7 @@ def _list_entry_failures(mapping: EntityFieldMapping, files: LoadedTree, entry: 
     except ValueError as refusal:
         found.append(str(refusal))
     finally:
-        for version in versions_before.values():
-            files.replace_file(version)
+        versions_before.restore_all()
     return [f"{place}: {failure}" for failure in found if failure is not None]
 
 
@@ -81,12 +103,12 @@ def _find_rewrite_of_unchanged_values(mapping: EntityFieldMapping, files: Loaded
 
 def _find_loss_in_add_and_remove(mapping: EntityFieldMapping, files: LoadedTree,
                                  entry: MappedFields,
-                                 versions_before: dict[AsmPath, AsmFile]) -> str | None:
+                                 versions_before: _VersionsBefore) -> str | None:
     """What goes wrong when a row of the entry's values is added and then removed. The version
-    of each file patched is put in `versions_before`."""
+    of each file patched is kept in `versions_before`."""
     lines_before: set[LineId] = {row.line for row in mapping.read_entries(files, entry.map)}
     additions: list[FilePatch] = mapping.patch_to_add(files, entry.map, entry.values)
-    _apply_keeping_versions(files, additions, versions_before)
+    versions_before.apply_keeping_versions(additions)
     added: list[MappedFields] = [row for row in mapping.read_entries(files, entry.map)
                                  if row.line not in lines_before]
     if len(added) != 1:
@@ -98,13 +120,13 @@ def _find_loss_in_add_and_remove(mapping: EntityFieldMapping, files: LoadedTree,
 
 def _find_loss_in_copy_and_remove(mapping: EntityFieldMapping, files: LoadedTree,
                                   entry: MappedFields,
-                                  versions_before: dict[AsmPath, AsmFile]) -> str | None:
+                                  versions_before: _VersionsBefore) -> str | None:
     """What goes wrong when an entry of the entry's values is added for a copy of its map and
-    then removed. The version of each file patched is put in `versions_before`."""
+    then removed. The version of each file patched is kept in `versions_before`."""
     copy: MapLabel = MapLabel(entry.map + _COPY_SUFFIX)
     values: FieldValues = {**entry.values, MAP_FIELD: SourceText(copy)}
     additions: list[FilePatch] = mapping.patch_to_add(files, copy, values)
-    _apply_keeping_versions(files, additions, versions_before)
+    versions_before.apply_keeping_versions(additions)
     try:
         added: list[MappedFields] = mapping.read_entries(files, copy)
     except Unreadable as unread:
@@ -119,21 +141,11 @@ def _find_loss_in_copy_and_remove(mapping: EntityFieldMapping, files: LoadedTree
 
 def _find_change_left_by_removal(mapping: EntityFieldMapping, files: LoadedTree,
                                  added: MappedFields,
-                                 versions_before: dict[AsmPath, AsmFile]) -> str | None:
+                                 versions_before: _VersionsBefore) -> str | None:
     """What differs from `versions_before` once the added entry is removed."""
     removals: list[FilePatch] = mapping.patch_to_remove(files, added)
-    _apply_keeping_versions(files, removals, versions_before)
-    changed: list[AsmPath] = [path for path, version in versions_before.items()
-                              if files.read_file(path).render_text() != version.render_text()]
+    versions_before.apply_keeping_versions(removals)
+    changed: list[AsmPath] = versions_before.list_changed_paths()
     if changed:
         return f"adding and removing it leaves changed: {', '.join(changed)}"
     return None
-
-
-def _apply_keeping_versions(files: LoadedTree, patches: Sequence[FilePatch],
-                            versions_before: dict[AsmPath, AsmFile]) -> None:
-    """Apply `patches`, first keeping the version of each file not yet in `versions_before`."""
-    for file_patch in patches:
-        if file_patch.path not in versions_before:
-            versions_before[file_patch.path] = files.read_file(file_patch.path)
-    apply_file_patches(files, patches)

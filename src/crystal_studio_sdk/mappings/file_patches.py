@@ -14,14 +14,18 @@ from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.patches import TextPatch
 
-from .mapping import FilePatch
+from .mapping import DeleteFile, FilePatch, WriteFile
 from .parsed_tree import LoadedTree
 
 
 def apply_file_patches(files: LoadedTree, patches: Sequence[FilePatch]) -> None:
     patches_by_path: dict[AsmPath, list[TextPatch]] = defaultdict(list)
     for file_patch in patches:
-        patches_by_path[file_patch.path].append(file_patch.patch)
+        patch: TextPatch | WriteFile | DeleteFile = file_patch.patch
+        if isinstance(patch, (WriteFile, DeleteFile)):
+            raise NotImplementedError
+        path: AsmPath = AsmPath(file_patch.path)
+        patches_by_path[path].append(patch)
     patched: list[AsmFile] = []
     for path, of_file in patches_by_path.items():
         held: AsmFile = files.read_file(path)
