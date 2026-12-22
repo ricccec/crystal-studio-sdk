@@ -13,6 +13,7 @@ from ...contract.names import MapLabel
 from ..mapping import MAP_FIELD, EntityFieldMapping, FilePatch, MappedFields
 from ..parsed_tree import ParsedTree
 from ..rows.row_reader import RowReader, list_shape_fields
+from .paired_edits import PairEditor
 from .paired_rows import (GROUP_FIELD, GroupPair, NamedRow, build_pair_entry, build_row_reader,
                           find_named_row, pair_groups)
 from .row_groups import RowGroups
@@ -51,11 +52,14 @@ class Parallel(EntityFieldMapping):
 
     def patch_to_add(self, files: ParsedTree, map: MapLabel,
                      values: FieldValues) -> list[FilePatch]:
-        raise NotImplementedError
+        editor: PairEditor = PairEditor(self.by_position, self.by_label)
+        return editor.patch_to_add(files, map, values)
 
     def patch_to_change(self, files: ParsedTree, entry: MappedFields,
                         changed: FieldValues) -> list[FilePatch]:
-        raise NotImplementedError
+        editor: PairEditor = PairEditor(self.by_position, self.by_label)
+        return editor.patch_to_change(files, entry, changed)
 
     def patch_to_remove(self, files: ParsedTree, entry: MappedFields) -> list[FilePatch]:
-        raise NotImplementedError
+        editor: PairEditor = PairEditor(self.by_position, self.by_label)
+        return editor.patch_to_remove(files, entry)

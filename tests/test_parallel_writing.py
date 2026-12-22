@@ -11,11 +11,7 @@ expression that shares no code with the mappings. No pinned tree is written to.
 
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
-A test of behaviour that is not built yet is a strict expected failure: it must fail on its
-own assertion, and a marked test that passes fails the file.
-
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_parallel_writing.py              # markers honoured
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_parallel_writing.py --runxfail   # markers ignored
+    PYTHONDONTWRITEBYTECODE=1 python tests/test_parallel_writing.py
 """
 
 from __future__ import annotations
@@ -73,20 +69,11 @@ PRISM_MAP_HEADERS: Parallel = _declarations.PRISM_MAP_HEADERS
 TestFn = Callable[[], None]
 Result = TypeVar("Result")
 
-_EXPECTED_FAILURES: dict[str, str] = {}
-
 SAMPLE_SIZE: int = 3
 
 VANILLA_MAP_COUNT: int = 388
 POLISHED_MAP_COUNT: int = 607
 PRISM_MAP_COUNT: int = 448
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
 
 
 def need(condition: bool, message: str) -> None:
@@ -95,11 +82,11 @@ def need(condition: bool, message: str) -> None:
 
 
 def need_done(call: Callable[[], Result], action: str) -> Result:
-    """What `call` returns. A call that is refused, cannot read or is not implemented fails on
-    an assertion that names `action`."""
+    """What `call` returns. A call that is refused or cannot read fails on an assertion that
+    names `action`."""
     try:
         return call()
-    except (Unreadable, ValueError, NotImplementedError) as error:
+    except (Unreadable, ValueError) as error:
         raise AssertionError(f"{action}: raised {type(error).__name__}: {error}") from error
 
 
@@ -368,7 +355,6 @@ def need_addition_refused(values: FieldValues, map: MapLabel = THICKET,
 
 # -------------------------------------------------------------------- change
 
-@expected_failure("a field of the list paired by position is written over in its own row only")
 def test_a_change_in_the_first_list_replaces_one_argument() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GROVE)
@@ -379,7 +365,6 @@ def test_a_change_in_the_first_list_replaces_one_argument() -> None:
         need_files(tree, expected_consts)
 
 
-@expected_failure("a field of the list matched by label is written over in its own row only")
 def test_a_change_in_the_second_list_replaces_one_argument() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GROVE)
@@ -390,7 +375,6 @@ def test_a_change_in_the_second_list_replaces_one_argument() -> None:
         need_files(tree, rows=expected_rows)
 
 
-@expected_failure("one change writes the fields of both rows, each in its own file")
 def test_a_change_in_both_lists_patches_both_rows() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -403,14 +387,12 @@ def test_a_change_in_both_lists_patches_both_rows() -> None:
         need_files(tree, expected_consts, expected_rows)
 
 
-@expected_failure("a change to the values the rows hold patches nothing")
 def test_a_change_to_the_same_values_gives_no_patch() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
         need_no_patch(tree, entry, entry.values)
 
 
-@expected_failure("the values of a change are stripped before they are compared")
 def test_the_same_values_given_with_spaces_give_no_patch() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -418,7 +400,6 @@ def test_the_same_values_given_with_spaces_give_no_patch() -> None:
         need_no_patch(tree, entry, changed)
 
 
-@expected_failure("the values of a change are written stripped")
 def test_a_value_given_with_spaces_is_written_without_them() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, COPSE)
@@ -429,14 +410,12 @@ def test_a_value_given_with_spaces_is_written_without_them() -> None:
         need_files(tree, expected_consts)
 
 
-@expected_failure("a fixed value restated belongs to the row that fixes it")
 def test_unchanged_fixed_values_give_no_patch() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE, FIXED_ZONES)
         need_no_patch(tree, entry, entry.values, FIXED_ZONES)
 
 
-@expected_failure("a key that neither row has is refused, not dropped")
 def test_a_change_of_an_unknown_field_is_an_error() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -444,7 +423,6 @@ def test_a_change_of_an_unknown_field_is_an_error() -> None:
         need_macro_line_error(lambda: ZONES.patch_to_change(tree, entry, changed))
 
 
-@expected_failure("a width is written where a height-first row holds it")
 def test_a_change_of_a_height_first_row_lands_in_its_order() -> None:
     consts: tuple[str, ...] = ("\tnewgroup A", "\tzone_dims MEADOW, 2, 1",
                                "\tnewgroup B", "\tzone_dims FELL, 8, 7")
@@ -458,7 +436,6 @@ def test_a_change_of_a_height_first_row_lands_in_its_order() -> None:
         need_files(tree, expected_consts, rows)
 
 
-@expected_failure("a change never moves a map to another group")
 def test_a_change_of_group_is_refused() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -466,7 +443,6 @@ def test_a_change_of_group_is_refused() -> None:
         need_change_refused(tree, entry, changed)
 
 
-@expected_failure("the group a map is in may be given with a change")
 def test_a_change_may_name_the_group_the_map_is_in() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, COPSE)
@@ -484,7 +460,6 @@ def open_group_before_hills(tree: LoadedTree) -> None:
     insert_lines(tree, ROWS_PATH, 4, "\tdw GroupNew")
 
 
-@expected_failure("the group of a change is compared with where the rows are now")
 def test_a_group_the_map_has_left_is_refused() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, COPSE)
@@ -493,7 +468,6 @@ def test_a_group_the_map_has_left_is_refused() -> None:
         need_change_refused(tree, entry, changed)
 
 
-@expected_failure("a map whose group number has grown may be given its new number")
 def test_the_group_the_map_is_in_now_is_accepted() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, COPSE)
@@ -502,7 +476,6 @@ def test_the_group_the_map_is_in_now_is_accepted() -> None:
         need_no_patch(tree, entry, changed)
 
 
-@expected_failure("a map is renamed to a label no row names")
 def test_a_map_is_renamed_to_a_free_label() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -520,25 +493,21 @@ def need_rename_refused(label: SourceText) -> None:
         need_change_refused(tree, entry, changed)
 
 
-@expected_failure("a map cannot take the label of a row of its group")
 def test_renaming_onto_a_label_of_the_group_is_refused() -> None:
     label: SourceText = SourceText("Grove")
     need_rename_refused(label)
 
 
-@expected_failure("a map cannot take the label of a row of another group")
 def test_renaming_onto_a_label_of_another_group_is_refused() -> None:
     label: SourceText = SourceText("Copse")
     need_rename_refused(label)
 
 
-@expected_failure("a taken label is taken with spaces around it too")
 def test_renaming_onto_a_taken_label_given_with_spaces_is_refused() -> None:
     label: SourceText = SourceText(" Copse ")
     need_rename_refused(label)
 
 
-@expected_failure("a local label before a row stays when its arguments change")
 def test_a_change_keeps_the_label_of_a_labelled_row() -> None:
     consts: tuple[str, ...] = replace_text_line(CONST_LINES, 3, ".here: zone_const HEATH, 3, 4")
     rows: tuple[str, ...] = replace_text_line(ROW_LINES, 11, ".here: zone Glade, CAVE")
@@ -554,7 +523,6 @@ def test_a_change_keeps_the_label_of_a_labelled_row() -> None:
 
 # ------------------------------------------- a change to a file read earlier
 
-@expected_failure("a value is compared with the row as it is now, not as the entry read it")
 def test_a_change_back_in_the_first_list_is_written() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -564,7 +532,6 @@ def test_a_change_back_in_the_first_list_is_written() -> None:
         need_files(tree)
 
 
-@expected_failure("a value of the labelled row is compared with the row as it is now")
 def test_a_change_back_in_the_second_list_is_written() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -574,7 +541,6 @@ def test_a_change_back_in_the_second_list_is_written() -> None:
         need_files(tree)
 
 
-@expected_failure("the columns of an argument are those of the row as it is now")
 def test_a_change_of_a_row_whose_arguments_have_moved_lands_on_them() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -590,7 +556,6 @@ def test_a_change_of_a_row_whose_arguments_have_moved_lands_on_them() -> None:
         need_files(tree, expected_consts, expected_rows)
 
 
-@expected_failure("the pair is found by where the labelled row stands now")
 def test_a_change_after_an_earlier_pair_is_gone_follows_the_row() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -605,7 +570,6 @@ def test_a_change_after_an_earlier_pair_is_gone_follows_the_row() -> None:
         need_files(tree, expected_consts, expected_rows)
 
 
-@expected_failure("the constant edited is the one standing at the labelled row's place now")
 def test_a_change_goes_to_the_constant_now_paired_with_the_row() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -630,7 +594,6 @@ def read_problem_entry_and_repair(tree: LoadedTree) -> MappedFields:
     return entries[0]
 
 
-@expected_failure("an entry with a problem is not changed")
 def test_an_entry_with_a_problem_is_not_changed() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_problem_entry_and_repair(tree)
@@ -638,7 +601,6 @@ def test_an_entry_with_a_problem_is_not_changed() -> None:
         need_change_refused(tree, entry, changed)
 
 
-@expected_failure("an entry with a problem is not removed")
 def test_an_entry_with_a_problem_is_not_removed() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_problem_entry_and_repair(tree)
@@ -652,7 +614,6 @@ def read_glade_and_delete_its_rows(tree: LoadedTree) -> MappedFields:
     return entry
 
 
-@expected_failure("an entry whose line is gone is not changed")
 def test_an_entry_whose_line_is_gone_is_not_changed() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_glade_and_delete_its_rows(tree)
@@ -660,14 +621,12 @@ def test_an_entry_whose_line_is_gone_is_not_changed() -> None:
         need_change_refused(tree, entry, changed)
 
 
-@expected_failure("an entry whose line is gone is not removed")
 def test_an_entry_whose_line_is_gone_is_not_removed() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_glade_and_delete_its_rows(tree)
         need_removal_refused(tree, entry)
 
 
-@expected_failure("no row is changed once the lists of its group differ in length")
 def test_a_change_is_refused_once_the_group_has_one_constant_more() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -676,7 +635,6 @@ def test_a_change_is_refused_once_the_group_has_one_constant_more() -> None:
         need_change_refused(tree, entry, changed)
 
 
-@expected_failure("no row is removed once the lists of its group differ in length")
 def test_a_removal_is_refused_once_the_group_has_one_constant_fewer() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, DELL)
@@ -684,7 +642,6 @@ def test_a_removal_is_refused_once_the_group_has_one_constant_fewer() -> None:
         need_removal_refused(tree, entry)
 
 
-@expected_failure("a group out of step does not stop a change in another")
 def test_a_change_is_made_in_a_group_in_step_beside_one_that_is_not() -> None:
     with load_zones(LONG_CONSTS) as tree:
         entry: MappedFields = read_zone(tree, COPSE)
@@ -710,13 +667,11 @@ def need_edits_refused_once_unreadable(path: AsmPath, number: int, code: str,
                  f"{message!r} does not name {place}")
 
 
-@expected_failure("a pair whose constant can no longer be read is not edited")
 def test_an_edit_is_refused_once_the_constant_cannot_be_read() -> None:
     changed: dict[FieldName, SourceText] = named(tileset="PARK")
     need_edits_refused_once_unreadable(CONSTS_PATH, 3, "\tzone_const HEATH", changed)
 
 
-@expected_failure("a pair whose labelled row can no longer be read is not edited")
 def test_an_edit_is_refused_once_the_labelled_row_cannot_be_read() -> None:
     changed: dict[FieldName, SourceText] = named(width="9")
     need_edits_refused_once_unreadable(ROWS_PATH, 11, "\tzone Glade", changed)
@@ -728,7 +683,6 @@ def read_glade_and_rename_its_row(tree: LoadedTree) -> MappedFields:
     return entry
 
 
-@expected_failure("a row that names another map by now is not changed")
 def test_an_entry_whose_row_was_renamed_is_not_changed() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_glade_and_rename_its_row(tree)
@@ -736,7 +690,6 @@ def test_an_entry_whose_row_was_renamed_is_not_changed() -> None:
         need_change_refused(tree, entry, changed)
 
 
-@expected_failure("a row that names another map by now is not removed")
 def test_an_entry_whose_row_was_renamed_is_not_removed() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_glade_and_rename_its_row(tree)
@@ -745,7 +698,6 @@ def test_an_entry_whose_row_was_renamed_is_not_removed() -> None:
 
 # ------------------------------------------------------------------- removal
 
-@expected_failure("a removal deletes both rows, and the maps after it move up together")
 def test_removing_a_map_from_the_middle_of_a_group_deletes_its_two_lines() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, GLADE)
@@ -755,7 +707,6 @@ def test_removing_a_map_from_the_middle_of_a_group_deletes_its_two_lines() -> No
         need_files(tree, expected_consts, expected_rows)
 
 
-@expected_failure("the only map of a group is removed and its group stays")
 def test_removing_the_only_map_of_a_group_leaves_the_group() -> None:
     with load_zones() as tree:
         entry: MappedFields = read_zone(tree, COPSE)
@@ -771,13 +722,11 @@ def need_labelled_removal_refused(consts: tuple[str, ...], rows: tuple[str, ...]
         need_removal_refused(tree, entry)
 
 
-@expected_failure("a label before the constant is never removed with it")
 def test_a_map_with_a_labelled_constant_is_not_removed() -> None:
     consts: tuple[str, ...] = replace_text_line(CONST_LINES, 3, ".here: zone_const HEATH, 3, 4")
     need_labelled_removal_refused(consts, ROW_LINES)
 
 
-@expected_failure("a label before the labelled row is never removed with it")
 def test_a_map_with_a_labelled_row_is_not_removed() -> None:
     rows: tuple[str, ...] = replace_text_line(ROW_LINES, 11, ".here: zone Glade, CAVE")
     need_labelled_removal_refused(CONST_LINES, rows)
@@ -795,25 +744,21 @@ def need_thicket_added(group: SourceText, const_after: int, row_after: int,
         need_files(tree, expected_consts, expected_rows)
 
 
-@expected_failure("a new map goes after the last row of its group in both lists")
 def test_a_new_map_goes_after_the_last_row_of_its_group() -> None:
     group: SourceText = SourceText("1")
     need_thicket_added(group, 4, 12)
 
 
-@expected_failure("a new map goes into the group asked for and no other")
 def test_a_new_map_goes_into_the_group_asked_for() -> None:
     group: SourceText = SourceText("2")
     need_thicket_added(group, 8, 17)
 
 
-@expected_failure("a group out of step does not stop an addition to another")
 def test_a_map_is_added_to_a_group_in_step_beside_one_that_is_not() -> None:
     group: SourceText = SourceText("2")
     need_thicket_added(group, 9, 17, LONG_CONSTS)
 
 
-@expected_failure("an added map reads as one entry with the values it was added with")
 def test_an_added_map_reads_back_as_one_entry() -> None:
     with load_zones() as tree:
         add_zone(tree, THICKET_VALUES)
@@ -821,7 +766,6 @@ def test_an_added_map_reads_back_as_one_entry() -> None:
     need(entry.values == THICKET_VALUES, f"reads {dict(entry.values)}")
 
 
-@expected_failure("each new row takes the indent of the last row of its group in its own list")
 def test_a_new_row_takes_the_indent_of_the_last_row_of_its_group() -> None:
     consts: tuple[str, ...] = replace_text_line(CONST_LINES, 4, "\t\tzone_const MOOR, 5, 6")
     rows: tuple[str, ...] = replace_text_line(ROW_LINES, 12, "    zone Dell, ROUTE")
@@ -833,7 +777,6 @@ def test_a_new_row_takes_the_indent_of_the_last_row_of_its_group() -> None:
         need_files(tree, expected_consts, expected_rows)
 
 
-@expected_failure("a map is added to an empty group, with the indent of each list's last row")
 def test_a_map_is_added_to_an_empty_group() -> None:
     values: dict[FieldName, SourceText] = {**THICKET_VALUES, **named(group="2")}
     with load_zones(EMPTY_GROUP_CONSTS, EMPTY_GROUP_ROWS) as tree:
@@ -845,7 +788,6 @@ def test_a_map_is_added_to_an_empty_group() -> None:
         need_files(tree, expected_consts, expected_rows)
 
 
-@expected_failure("a label given with spaces names the map, and is written without them")
 def test_a_new_map_is_added_for_a_label_given_with_spaces() -> None:
     values: dict[FieldName, SourceText] = {**THICKET_VALUES, **named(label=" Thicket ")}
     with load_zones() as tree:
@@ -855,7 +797,6 @@ def test_a_new_map_is_added_for_a_label_given_with_spaces() -> None:
         need_files(tree, expected_consts, expected_rows)
 
 
-@expected_failure("a new height-first row writes the height before the width")
 def test_a_new_height_first_row_lands_in_its_order() -> None:
     consts: tuple[str, ...] = ("\tnewgroup A", "\tzone_dims MEADOW, 2, 1")
     rows: tuple[str, ...] = ("Pointers:", "\tdw GroupA", "GroupA:", "\tzone Grove, TOWN")
@@ -866,7 +807,6 @@ def test_a_new_height_first_row_lands_in_its_order() -> None:
         need_files(tree, expected_consts, expected_rows)
 
 
-@expected_failure("each fixed value of a new map goes to the row that fixes it")
 def test_a_new_map_is_added_with_its_fixed_values() -> None:
     values: dict[FieldName, SourceText] = {**THICKET_VALUES, **_SEASON, **_INDOORS}
     with load_zones() as tree:
@@ -876,7 +816,6 @@ def test_a_new_map_is_added_with_its_fixed_values() -> None:
         need_files(tree, expected_consts, expected_rows)
 
 
-@expected_failure("a key that neither row has is refused in an addition, not dropped")
 def test_an_addition_with_an_unknown_field_is_an_error() -> None:
     values: dict[FieldName, SourceText] = {**THICKET_VALUES, **named(colour="RED")}
     with load_zones() as tree:
@@ -887,14 +826,12 @@ def build_values_without(name: FieldName) -> dict[FieldName, SourceText]:
     return {field: value for field, value in THICKET_VALUES.items() if field != name}
 
 
-@expected_failure("an addition names its map")
 def test_a_map_with_no_label_is_refused() -> None:
     name: FieldName = FieldName("label")
     values: dict[FieldName, SourceText] = build_values_without(name)
     need_addition_refused(values)
 
 
-@expected_failure("the added row names the map that was asked for")
 def test_a_map_added_under_another_label_is_refused() -> None:
     values: dict[FieldName, SourceText] = {**THICKET_VALUES, **named(label="Brake")}
     need_addition_refused(values)
@@ -905,37 +842,31 @@ def need_second_row_refused(map: MapLabel, label: SourceText) -> None:
     need_addition_refused(values, map)
 
 
-@expected_failure("a map has one row: a label the group holds is not added again")
 def test_a_second_row_for_a_map_of_the_group_is_refused() -> None:
     label: SourceText = SourceText("Grove")
     need_second_row_refused(GROVE, label)
 
 
-@expected_failure("a map has one row: a label of another group is not added again")
 def test_a_second_row_for_a_map_of_another_group_is_refused() -> None:
     label: SourceText = SourceText("Copse")
     need_second_row_refused(COPSE, label)
 
 
-@expected_failure("a taken label is not added again with spaces around it")
 def test_a_second_row_for_a_label_given_with_spaces_is_refused() -> None:
     label: SourceText = SourceText(" Grove ")
     need_second_row_refused(GROVE, label)
 
 
-@expected_failure("no map is added while the first list has a group more")
 def test_an_addition_is_refused_when_the_first_list_has_a_group_more() -> None:
     consts: tuple[str, ...] = (*CONST_LINES, "\tnewgroup MORE", "\tendgroup")
     need_addition_refused(THICKET_VALUES, consts=consts)
 
 
-@expected_failure("no map is added while the second list has a group more")
 def test_an_addition_is_refused_when_the_second_list_has_a_group_more() -> None:
     rows: tuple[str, ...] = (*ROW_LINES[:5], "\tdw GroupC", *ROW_LINES[5:], "GroupC:")
     need_addition_refused(THICKET_VALUES, rows=rows)
 
 
-@expected_failure("an addition names the group it goes into")
 def test_a_map_with_no_group_is_refused() -> None:
     name: FieldName = FieldName("group")
     values: dict[FieldName, SourceText] = build_values_without(name)
@@ -947,48 +878,40 @@ def need_group_refused(group: SourceText) -> None:
     need_addition_refused(values)
 
 
-@expected_failure("groups are numbered from 1, so there is no group 0")
 def test_group_zero_is_refused() -> None:
     group: SourceText = SourceText("0")
     need_group_refused(group)
 
 
-@expected_failure("a negative number is no group")
 def test_a_negative_group_is_refused() -> None:
     group: SourceText = SourceText("-1")
     need_group_refused(group)
 
 
-@expected_failure("no group is made: a number past the last group is refused")
 def test_a_group_past_the_last_is_refused() -> None:
     group: SourceText = SourceText("3")
     need_group_refused(group)
 
 
-@expected_failure("a group given by name is refused")
 def test_a_group_that_is_a_word_is_refused() -> None:
     group: SourceText = SourceText("WOODS")
     need_group_refused(group)
 
 
-@expected_failure("a group number that is not whole is refused")
 def test_a_group_that_is_a_fraction_is_refused() -> None:
     group: SourceText = SourceText("1.5")
     need_group_refused(group)
 
 
-@expected_failure("no map is added to a group with more constants than rows")
 def test_an_addition_to_a_group_with_a_constant_too_many_is_refused() -> None:
     need_addition_refused(THICKET_VALUES, consts=LONG_CONSTS)
 
 
-@expected_failure("no map is added to a group with fewer constants than rows")
 def test_an_addition_to_a_group_with_a_constant_too_few_is_refused() -> None:
     need_addition_refused(THICKET_VALUES, consts=SHORT_CONSTS)
 
 
 # In both, the first group is empty in both lists, and only one list has a row anywhere.
-@expected_failure("no map is added when the first list has no row to take an indent from")
 def test_an_addition_is_refused_when_the_first_list_has_no_row() -> None:
     consts: tuple[str, ...] = ("\tnewgroup A", "\tendgroup", "\tnewgroup B", "\tendgroup")
     rows: tuple[str, ...] = ("Pointers:", "\tdw GroupA", "\tdw GroupB",
@@ -996,7 +919,6 @@ def test_an_addition_is_refused_when_the_first_list_has_no_row() -> None:
     need_addition_refused(THICKET_VALUES, consts=consts, rows=rows)
 
 
-@expected_failure("no map is added when the second list has no row to take an indent from")
 def test_an_addition_is_refused_when_the_second_list_has_no_row() -> None:
     consts: tuple[str, ...] = ("\tnewgroup A", "\tendgroup",
                                "\tnewgroup B", "\tzone_const FELL, 7, 8", "\tendgroup")
@@ -1214,32 +1136,26 @@ def need_one_map_changed_and_back(pinned: PinnedMaps) -> None:
     need_file(tree, rows_path, rows_before)
 
 
-@expected_failure("every map of pokecrystal can be added again and removed without loss")
 def test_every_map_of_pokecrystal_round_trips() -> None:
     need_every_map_round_tripped(VANILLA)
 
 
-@expected_failure("every map of polishedcrystal can be added again and removed without loss")
 def test_every_map_of_polishedcrystal_round_trips() -> None:
     need_every_map_round_tripped(POLISHED)
 
 
-@expected_failure("every map of Prism can be added again and removed without loss")
 def test_every_map_of_prism_round_trips() -> None:
     need_every_map_round_tripped(PRISM)
 
 
-@expected_failure("a map of pokecrystal is changed on one line of each file and back")
 def test_a_map_of_pokecrystal_is_changed_and_changed_back() -> None:
     need_one_map_changed_and_back(VANILLA)
 
 
-@expected_failure("a map of polishedcrystal is changed on one line of each file and back")
 def test_a_map_of_polishedcrystal_is_changed_and_changed_back() -> None:
     need_one_map_changed_and_back(POLISHED)
 
 
-@expected_failure("a map of Prism is changed on one line of each file and back")
 def test_a_map_of_prism_is_changed_and_changed_back() -> None:
     need_one_map_changed_and_back(PRISM)
 
@@ -1252,37 +1168,23 @@ def collect_tests() -> list[tuple[str, TestFn]]:
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
-    unexpected: int = 0
+def main() -> int:
+    failed: int = 0
     started: float = time.perf_counter()
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
-        except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
-            continue
         except Exception as exc:
-            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            unexpected += 1
+            detail: str = str(exc) or type(exc).__name__
+            print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
+            failed += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\nrun time {time.perf_counter() - started:.1f}s")
-    print(f"{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
-    return 1 if unexpected else 0
+    print(f"{'FAILURES: ' + str(failed) if failed else 'all ok'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     sys.exit(exit_code)

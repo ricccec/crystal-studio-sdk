@@ -23,6 +23,10 @@ from .row_groups import RowGroup, RowGroups
 GROUP_FIELD: FieldName = FieldName("group")
 
 
+class GroupCountsDiffer(Unreadable):
+    """The two lists do not have the same number of groups, so no group has its pair."""
+
+
 class GroupPair(NamedTuple):
     """The two groups standing at one place in their lists."""
 
@@ -58,8 +62,8 @@ def pair_groups(files: ParsedTree, by_position: RowGroups,
     position_groups: tuple[RowGroup, ...] = by_position.read_groups(files)
     label_groups: tuple[RowGroup, ...] = by_label.read_groups(files)
     if len(position_groups) != len(label_groups):
-        raise Unreadable(f"{by_position.file} has {len(position_groups)} groups and "
-                         f"{by_label.file} has {len(label_groups)}")
+        raise GroupCountsDiffer(f"{by_position.file} has {len(position_groups)} groups and "
+                                f"{by_label.file} has {len(label_groups)}")
     groups: zip[tuple[RowGroup, RowGroup]] = zip(position_groups, label_groups)
     return tuple(GroupPair(number, *both) for number, both in enumerate(groups, start=1))
 
