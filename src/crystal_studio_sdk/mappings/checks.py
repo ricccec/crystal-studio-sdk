@@ -5,8 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 from typing import TypeAlias
 
-from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
-from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.line import Line, LineId
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldValues, SourceText
 
@@ -14,7 +12,7 @@ from ..contract.names import MapLabel
 from ..contract.reads import Unreadable
 from .file_patches import apply_file_patches
 from .mapping import MAP_FIELD, EntityFieldMapping, FilePatch, MappedFields
-from .parsed_tree import LoadedTree
+from .parsed_tree import LoadedTree, SavedFile, TreePath
 
 
 #: Put after a map's label to name the map an entry is added again for.
@@ -26,22 +24,24 @@ class _VersionsBefore:
 
     def __init__(self, files: LoadedTree) -> None:
         self._files: LoadedTree = files
-        self._versions: dict[AsmPath, AsmFile] = {}
+        self._saved: dict[TreePath, SavedFile] = {}
+        self._contents: dict[TreePath, bytes | None] = {}
 
     def apply_keeping_versions(self, patches: Sequence[FilePatch]) -> None:
         for file_patch in patches:
-            path: AsmPath = AsmPath(file_patch.path)
-            if path not in self._versions:
-                self._versions[path] = self._files.read_file(path)
+            path: TreePath = file_patch.path
+            if path not in self._saved:
+                self._saved[path] = self._files.save_file(path)
+                self._contents[path] = self._files.read_content(path)
         apply_file_patches(self._files, patches)
 
-    def list_changed_paths(self) -> list[AsmPath]:
-        return [path for path, version in self._versions.items()
-                if self._files.read_file(path).render_text() != version.render_text()]
+    def list_changed_paths(self) -> list[TreePath]:
+        return [path for path, content in self._contents.items()
+                if self._files.read_content(path) != content]
 
-    def restore_all(self) -> None:
-        for version in self._versions.values():
-            self._files.replace_file(version)
+    def restore_versions(self) -> None:
+        for saved in self._saved.values():
+            self._files.restore_file(saved)
 
 
 #: What goes wrong when an entry is added and then removed, patching through the last argument.
@@ -89,7 +89,7 @@ def _list_entry_failures(mapping: EntityFieldMapping, files: LoadedTree, entry: 
     except ValueError as refusal:
         found.append(str(refusal))
     finally:
-        versions_before.restore_all()
+        versions_before.restore_versions()
     return [f"{place}: {failure}" for failure in found if failure is not None]
 
 
@@ -145,7 +145,7 @@ def _find_change_left_by_removal(mapping: EntityFieldMapping, files: LoadedTree,
     """What differs from `versions_before` once the added entry is removed."""
     removals: list[FilePatch] = mapping.patch_to_remove(files, added)
     versions_before.apply_keeping_versions(removals)
-    changed: list[AsmPath] = versions_before.list_changed_paths()
+    changed: list[TreePath] = versions_before.list_changed_paths()
     if changed:
         return f"adding and removing it leaves changed: {', '.join(changed)}"
     return None

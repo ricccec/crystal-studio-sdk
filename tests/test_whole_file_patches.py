@@ -5,11 +5,7 @@ a mapping that does so.
 Every case writes small files into a temporary directory. No tree method writes to disk: the
 directory holds what it held when the case began.
 
-A test of behaviour that is not built yet is a strict expected failure: it must fail on its
-own assertion, and a marked test that passes fails the file.
-
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_whole_file_patches.py              # markers honoured
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_whole_file_patches.py --runxfail   # markers ignored
+    PYTHONDONTWRITEBYTECODE=1 python tests/test_whole_file_patches.py
 """
 
 from __future__ import annotations
@@ -63,27 +59,17 @@ from crystal_studio_sdk.mappings.parsed_tree import (  # noqa: E402
 TestFn = Callable[[], None]
 Result = TypeVar("Result")
 
-_EXPECTED_FAILURES: dict[str, str] = {}
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
-
-
 def need(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
 
 
 def need_done(call: Callable[[], Result], action: str) -> Result:
-    """What `call` returns. A call that is refused, cannot read or is not implemented fails on
-    an assertion that names `action`."""
+    """What `call` returns. A call that is refused or cannot read fails on an assertion that
+    names `action`."""
     try:
         return call()
-    except (Unreadable, ValueError, NotImplementedError) as error:
+    except (Unreadable, ValueError) as error:
         raise AssertionError(f"{action}: raised {type(error).__name__}: {error}") from error
 
 
@@ -121,6 +107,8 @@ NEW_GRID_WRITE: WriteFile = WriteFile(NEW_GRID)
 NEW_ASM_WRITE: WriteFile = WriteFile(NEW_ASM)
 #: A column past the end of every line of these files.
 COLUMN_PAST_LINE_END: int = 999
+#: A file mode that lets nobody open the file.
+NO_PERMISSIONS: int = 0o000
 
 
 # ------------------------------------------------------------------- helpers
@@ -217,7 +205,6 @@ def add_line(content: bytes) -> bytes:
 
 # ---------------------------------------------------- what the tree holds
 
-@expected_failure("a written file that was not there is found, read and measured")
 def test_a_written_file_is_found_read_and_measured() -> None:
     with load_tree() as tree:
         write(tree, NEW_ASM_PATH, NEW_ASM)
@@ -226,21 +213,18 @@ def test_a_written_file_is_found_read_and_measured() -> None:
         need(text.encode("utf-8") == NEW_ASM, f"the written file reads as {text!r}")
 
 
-@expected_failure("a written file answers in place of the one on disk")
 def test_a_written_file_answers_in_place_of_the_disk() -> None:
     with load_tree() as tree:
         write(tree, GRID_PATH, NEW_GRID)
         need_file(tree, GRID_PATH, NEW_GRID)
 
 
-@expected_failure("a file written with no bytes is there, and measures nothing")
 def test_a_file_written_with_no_bytes_is_there() -> None:
     with load_tree() as tree:
         write(tree, GRID_PATH, b"")
         need_file(tree, GRID_PATH, b"")
 
 
-@expected_failure("writing a file already read replaces what was parsed")
 def test_writing_a_file_already_read_replaces_what_was_parsed() -> None:
     with load_tree() as tree:
         tree.read_file(NOTES_PATH)
@@ -250,7 +234,6 @@ def test_writing_a_file_already_read_replaces_what_was_parsed() -> None:
         need_file(tree, NOTES_PATH, NEW_ASM)
 
 
-@expected_failure("a deleted file is not found, read or measured")
 def test_a_deleted_file_is_not_found_read_or_measured() -> None:
     with load_tree() as tree:
         delete(tree, OTHER_PATH)
@@ -258,7 +241,6 @@ def test_a_deleted_file_is_not_found_read_or_measured() -> None:
         need_unreadable(tree, OTHER_PATH)
 
 
-@expected_failure("deleting a file already read drops what was parsed")
 def test_deleting_a_file_already_read_drops_what_was_parsed() -> None:
     with load_tree() as tree:
         tree.read_file(NOTES_PATH)
@@ -267,7 +249,6 @@ def test_deleting_a_file_already_read_drops_what_was_parsed() -> None:
         need_unreadable(tree, NOTES_PATH)
 
 
-@expected_failure("deleting a written file leaves no file")
 def test_deleting_a_written_file_leaves_no_file() -> None:
     with load_tree() as tree:
         write(tree, NEW_GRID_PATH, NEW_GRID)
@@ -275,7 +256,6 @@ def test_deleting_a_written_file_leaves_no_file() -> None:
         need_no_file(tree, NEW_GRID_PATH)
 
 
-@expected_failure("a deleted file that is written again is there")
 def test_a_deleted_file_that_is_written_again_is_there() -> None:
     with load_tree() as tree:
         delete(tree, NOTES_PATH)
@@ -283,7 +263,6 @@ def test_a_deleted_file_that_is_written_again_is_there() -> None:
         need_file(tree, NOTES_PATH, NEW_ASM)
 
 
-@expected_failure("a parsed version put into the tree replaces a deletion")
 def test_a_parsed_version_put_in_replaces_a_deletion() -> None:
     with load_tree() as tree:
         parsed: AsmFile = tree.read_file(NOTES_PATH)
@@ -292,7 +271,6 @@ def test_a_parsed_version_put_in_replaces_a_deletion() -> None:
         need_file(tree, NOTES_PATH, NOTES)
 
 
-@expected_failure("a file that was never there is not found, read or measured")
 def test_a_missing_file_is_not_found_or_measured() -> None:
     with load_tree() as tree:
         need_no_file(tree, MISSING_PATH)
@@ -300,13 +278,20 @@ def test_a_missing_file_is_not_found_or_measured() -> None:
         need_unreadable(tree, MISSING_ASM_PATH)
 
 
-@expected_failure("a file on disk is found and measured without being read as text")
 def test_a_file_on_disk_is_measured_without_being_parsed() -> None:
     with load_tree() as tree:
         need_file(tree, GRID_PATH, GRID)
 
 
-@expected_failure("a file already read answers from what was parsed, not from the disk")
+def test_a_file_on_disk_that_cannot_be_opened_is_not_measured() -> None:
+    with make_folder() as root:
+        (root / GRID_PATH).chmod(NO_PERMISSIONS)
+        tree: LoadedTree = LoadedTree(root)
+        error: BaseException | None = raised_by(lambda: tree.measure_file(GRID_PATH))
+        need(isinstance(error, Unreadable), f"measuring raised {error!r}, not Unreadable")
+        need(GRID_PATH in str(error), f"the refusal does not name {GRID_PATH}: {error}")
+
+
 def test_a_file_already_read_answers_from_what_was_parsed() -> None:
     with make_folder() as root:
         tree: LoadedTree = LoadedTree(root)
@@ -315,7 +300,6 @@ def test_a_file_already_read_answers_from_what_was_parsed() -> None:
         need_file(tree, NOTES_PATH, NOTES)
 
 
-@expected_failure("a patched file is measured by the bytes of its new text")
 def test_a_patched_file_is_measured_by_the_bytes_of_its_new_text() -> None:
     with load_tree() as tree:
         insertion: FilePatch = build_insertion(tree, NOTES_PATH)
@@ -324,7 +308,6 @@ def test_a_patched_file_is_measured_by_the_bytes_of_its_new_text() -> None:
         need_file(tree, NOTES_PATH, patched)
 
 
-@expected_failure("a written file takes a text patch")
 def test_a_written_file_takes_a_text_patch() -> None:
     with load_tree() as tree:
         write(tree, NEW_ASM_PATH, NEW_ASM)
@@ -334,7 +317,6 @@ def test_a_written_file_takes_a_text_patch() -> None:
         need_file(tree, NEW_ASM_PATH, patched)
 
 
-@expected_failure("a written file keeps its line ids from one read to the next")
 def test_a_written_file_has_the_same_ids_on_a_second_read() -> None:
     with load_tree() as tree:
         write(tree, NEW_ASM_PATH, NEW_ASM)
@@ -343,7 +325,6 @@ def test_a_written_file_has_the_same_ids_on_a_second_read() -> None:
         need(first == second, f"the ids were {first}, then {second}")
 
 
-@expected_failure("written text takes ids that no line of the file has had")
 def test_written_text_takes_ids_no_line_of_the_file_has_had() -> None:
     with load_tree() as tree:
         before: list[LineId] = list_ids(tree, NOTES_PATH)
@@ -355,7 +336,6 @@ def test_written_text_takes_ids_no_line_of_the_file_has_had() -> None:
         need(len(distinct) == len(before), f"the {len(before)} lines have ids {after}")
 
 
-@expected_failure("written bytes that are not UTF-8 cannot be read as asm")
 def test_written_bytes_that_are_not_utf_8_cannot_be_read() -> None:
     with load_tree() as tree:
         write(tree, NEW_ASM_PATH, GRID)
@@ -363,7 +343,6 @@ def test_written_bytes_that_are_not_utf_8_cannot_be_read() -> None:
         need_file(tree, NEW_ASM_PATH, GRID)
 
 
-@expected_failure("writing, deleting, patching and restoring leave the disk as it was")
 def test_nothing_is_written_to_disk() -> None:
     with make_folder() as root:
         before: dict[str, bytes] = read_disk(root)
@@ -383,7 +362,6 @@ def test_nothing_is_written_to_disk() -> None:
 
 # --------------------------------------------------------- whole-file patches
 
-@expected_failure("a whole-file patch makes a missing file and replaces an existing one")
 def test_a_write_patch_makes_and_replaces_files() -> None:
     with load_tree() as tree:
         made: FilePatch = FilePatch(NEW_GRID_PATH, NEW_GRID_WRITE)
@@ -394,7 +372,6 @@ def test_a_write_patch_makes_and_replaces_files() -> None:
         need_file(tree, GRID_PATH, b"\x07")
 
 
-@expected_failure("a deletion patch removes a file on disk and a file written before")
 def test_a_delete_patch_removes_a_file() -> None:
     with load_tree() as tree:
         write(tree, NEW_GRID_PATH, NEW_GRID)
@@ -429,7 +406,6 @@ def need_refused_in_either_order(first: FilePatch, second: FilePatch,
     need_file(tree, NOTES_PATH, NOTES)
 
 
-@expected_failure("a whole-file write beside a text patch of its file is refused")
 def test_a_write_beside_a_text_patch_of_its_file_is_refused() -> None:
     with load_tree() as tree:
         insertion: FilePatch = build_insertion(tree, NOTES_PATH)
@@ -437,7 +413,6 @@ def test_a_write_beside_a_text_patch_of_its_file_is_refused() -> None:
         need_refused_in_either_order(written, insertion, tree)
 
 
-@expected_failure("a deletion beside a text patch of its file is refused")
 def test_a_deletion_beside_a_text_patch_of_its_file_is_refused() -> None:
     with load_tree() as tree:
         insertion: FilePatch = build_insertion(tree, NOTES_PATH)
@@ -445,7 +420,6 @@ def test_a_deletion_beside_a_text_patch_of_its_file_is_refused() -> None:
         need_refused_in_either_order(deleted, insertion, tree)
 
 
-@expected_failure("a deletion beside a write of its file is refused")
 def test_a_deletion_beside_a_write_of_its_file_is_refused() -> None:
     with load_tree() as tree:
         written: FilePatch = FilePatch(NOTES_PATH, NEW_ASM_WRITE)
@@ -453,7 +427,6 @@ def test_a_deletion_beside_a_write_of_its_file_is_refused() -> None:
         need_refused_in_either_order(deleted, written, tree)
 
 
-@expected_failure("two writes of one file are refused")
 def test_two_writes_of_one_file_are_refused() -> None:
     with load_tree() as tree:
         written: FilePatch = FilePatch(NOTES_PATH, NEW_ASM_WRITE)
@@ -461,7 +434,6 @@ def test_two_writes_of_one_file_are_refused() -> None:
         need_file(tree, NOTES_PATH, NOTES)
 
 
-@expected_failure("two deletions of one file are refused")
 def test_two_deletions_of_one_file_are_refused() -> None:
     with load_tree() as tree:
         deleted: FilePatch = FilePatch(NOTES_PATH, DELETION)
@@ -469,14 +441,12 @@ def test_two_deletions_of_one_file_are_refused() -> None:
         need_file(tree, NOTES_PATH, NOTES)
 
 
-@expected_failure("the deletion of a missing file is refused")
 def test_a_deletion_of_a_missing_file_is_refused() -> None:
     with load_tree() as tree:
         deleted: FilePatch = FilePatch(MISSING_PATH, DELETION)
         need_patches_refused([deleted], tree)
 
 
-@expected_failure("the deletion of a file already deleted is refused")
 def test_a_deletion_of_a_deleted_file_is_refused() -> None:
     with load_tree() as tree:
         delete(tree, NOTES_PATH)
@@ -485,7 +455,6 @@ def test_a_deletion_of_a_deleted_file_is_refused() -> None:
         need_no_file(tree, NOTES_PATH)
 
 
-@expected_failure("a text patch that does not fit leaves the whole-file patches unapplied")
 def test_a_text_patch_that_does_not_fit_leaves_whole_files_unapplied() -> None:
     with load_tree() as tree:
         first: LineId = tree.read_file(NOTES_PATH).lines[0].id
@@ -497,7 +466,6 @@ def test_a_text_patch_that_does_not_fit_leaves_whole_files_unapplied() -> None:
 
 # ---------------------------------------------------------- saved versions
 
-@expected_failure("a restored parsed file is the version saved, ids included")
 def test_a_restored_parsed_file_is_the_version_saved() -> None:
     with load_tree() as tree:
         insertion: FilePatch = build_insertion(tree, NOTES_PATH)
@@ -512,7 +480,6 @@ def test_a_restored_parsed_file_is_the_version_saved() -> None:
         need(restored == ids, "the restored file has other ids")
 
 
-@expected_failure("a restored written file holds the bytes saved")
 def test_a_restored_written_file_holds_the_bytes_saved() -> None:
     with load_tree() as tree:
         write(tree, NEW_GRID_PATH, GRID)
@@ -522,7 +489,6 @@ def test_a_restored_written_file_holds_the_bytes_saved() -> None:
         need_file(tree, NEW_GRID_PATH, GRID)
 
 
-@expected_failure("a written file that was read is restored with its ids")
 def test_a_written_file_that_was_read_is_restored_with_its_ids() -> None:
     with load_tree() as tree:
         write(tree, NEW_ASM_PATH, NEW_ASM)
@@ -535,7 +501,6 @@ def test_a_written_file_that_was_read_is_restored_with_its_ids() -> None:
         need(restored == ids, "the restored file has other ids")
 
 
-@expected_failure("a restored deletion leaves no file")
 def test_a_restored_deletion_leaves_no_file() -> None:
     with load_tree() as tree:
         delete(tree, NOTES_PATH)
@@ -545,7 +510,6 @@ def test_a_restored_deletion_leaves_no_file() -> None:
         need_no_file(tree, NOTES_PATH)
 
 
-@expected_failure("restoring a file that was not held lets the disk answer again")
 def test_restoring_a_file_that_was_not_held_lets_the_disk_answer() -> None:
     with make_folder() as root:
         tree: LoadedTree = LoadedTree(root)
@@ -557,7 +521,6 @@ def test_restoring_a_file_that_was_not_held_lets_the_disk_answer() -> None:
         need_file(tree, NOTES_PATH, OTHER)
 
 
-@expected_failure("restoring a path that had no file leaves none")
 def test_restoring_a_path_that_had_no_file_leaves_none() -> None:
     with load_tree() as tree:
         saved: SavedFile = save(tree, NEW_GRID_PATH)
@@ -678,7 +641,6 @@ def need_failure_of_each_map(failures: list[str], words: Sequence[str]) -> None:
             need(word in failure, f"the failure does not say {word!r}: {failure}")
 
 
-@expected_failure("a mapping that makes a file and deletes it again round-trips")
 def test_a_mapping_that_makes_and_deletes_a_file_round_trips() -> None:
     with load_tree(THING_FILES) as tree:
         ids: list[LineId] = list_ids(tree, THINGS_PATH)
@@ -687,7 +649,6 @@ def test_a_mapping_that_makes_and_deletes_a_file_round_trips() -> None:
         need_tree_as_before(tree, ids)
 
 
-@expected_failure("a removal that leaves the made file behind is a failure")
 def test_a_removal_that_leaves_the_file_is_reported() -> None:
     with load_tree(THING_FILES) as tree:
         ids: list[LineId] = list_ids(tree, THINGS_PATH)
@@ -696,7 +657,6 @@ def test_a_removal_that_leaves_the_file_is_reported() -> None:
         need_tree_as_before(tree, ids)
 
 
-@expected_failure("a removal that deletes a file that was there is a failure")
 def test_a_removal_that_deletes_another_file_is_reported() -> None:
     with load_tree(THING_FILES) as tree:
         ids: list[LineId] = list_ids(tree, THINGS_PATH)
@@ -705,7 +665,6 @@ def test_a_removal_that_deletes_another_file_is_reported() -> None:
         need_tree_as_before(tree, ids)
 
 
-@expected_failure("a removal that rewrites a file that was there is a failure")
 def test_a_removal_that_rewrites_another_file_is_reported() -> None:
     with load_tree(THING_FILES) as tree:
         ids: list[LineId] = list_ids(tree, THINGS_PATH)
@@ -714,7 +673,6 @@ def test_a_removal_that_rewrites_another_file_is_reported() -> None:
         need_tree_as_before(tree, ids)
 
 
-@expected_failure("a refused removal leaves no made file behind")
 def test_a_refused_removal_leaves_the_tree_as_it_was() -> None:
     with load_tree(THING_FILES) as tree:
         ids: list[LineId] = list_ids(tree, THINGS_PATH)
@@ -731,37 +689,23 @@ def collect_tests() -> list[tuple[str, TestFn]]:
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
-    unexpected: int = 0
+def main() -> int:
+    failed: int = 0
     started: float = time.perf_counter()
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
-        except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
-            continue
         except Exception as exc:
-            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            unexpected += 1
+            detail: str = str(exc) or type(exc).__name__
+            print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
+            failed += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\nrun time {time.perf_counter() - started:.1f}s")
-    print(f"{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
-    return 1 if unexpected else 0
+    print(f"{'FAILURES: ' + str(failed) if failed else 'all ok'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     sys.exit(exit_code)

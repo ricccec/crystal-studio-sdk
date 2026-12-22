@@ -1,4 +1,7 @@
-"""The parsed files of one asm tree, one held version of each."""
+"""The files of one asm tree, one held version of each: parsed, written as bytes, or deleted.
+
+The disk answers for a file that is not held, and is never written to.
+"""
 
 from __future__ import annotations
 
@@ -7,14 +10,17 @@ from pathlib import Path
 from typing import NewType, Protocol, TypeAlias
 
 from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
-from pret_toolkit.asmedit.linemodel.file_text import AsmPath
-from pret_toolkit.asmedit.linemodel.parse import parse_asm_file
+from pret_toolkit.asmedit.linemodel.file_text import LINE_BREAK, AsmPath, RawLine
+from pret_toolkit.asmedit.linemodel.line import LineId
+from pret_toolkit.asmedit.linemodel.parse import build_file, mint_line_ids, parse_asm_file
 
 from ..contract.reads import Unreadable
 
 #: A file of the tree that is not read as asm.
 DataPath = NewType("DataPath", str)
 TreePath: TypeAlias = AsmPath | DataPath
+#: A parsed file, the bytes written to it, or None when it is deleted.
+_HeldVersion: TypeAlias = AsmFile | bytes | None
 
 
 @dataclass(frozen=True)
@@ -22,7 +28,7 @@ class SavedFile:
     """What a `LoadedTree` held for one file."""
 
     path: TreePath
-    held: AsmFile | bytes | None
+    held: _HeldVersion
     was_held: bool
 
 
@@ -35,45 +41,82 @@ class ParsedTree(Protocol):
 
 
 class LoadedTree(ParsedTree):
-    """One version of each file it has read."""
+    """One version of each file it has read, written or deleted."""
 
     def __init__(self, root: Path) -> None:
         self._root: Path = root
-        self._files: dict[AsmPath, AsmFile] = {}
+        self._versions: dict[TreePath, _HeldVersion] = {}
 
     def read_file(self, path: AsmPath) -> AsmFile:
-        held: AsmFile | None = self._files.get(path)
-        if held is None:
-            held = self._parse_file(path)
-            self._files[path] = held
-        return held
+        if path not in self._versions:
+            self._versions[path] = self._parse_file(path)
+        version: _HeldVersion = self._versions[path]
+        if version is None:
+            raise Unreadable(f"{path}: cannot be read: the file is deleted")
+        if isinstance(version, bytes):
+            version = _parse_content(path, version)
+            self._versions[path] = version
+        return version
 
     def replace_file(self, file: AsmFile) -> None:
-        self._files[file.path] = file
+        self._versions[file.path] = file
 
     def measure_file(self, path: TreePath) -> int:
-        raise NotImplementedError
+        content: bytes | None = self.read_content(path)
+        if content is None:
+            raise Unreadable(f"{path}: cannot be measured: there is no such file")
+        return len(content)
 
     def has_file(self, path: TreePath) -> bool:
-        raise NotImplementedError
+        if path in self._versions:
+            return self._versions[path] is not None
+        return (self._root / path).is_file()
 
     def read_content(self, path: TreePath) -> bytes | None:
-        raise NotImplementedError
+        """The bytes of the file, or None when there is none."""
+        if path not in self._versions:
+            return self._read_disk(path)
+        version: _HeldVersion = self._versions[path]
+        if isinstance(version, AsmFile):
+            return version.render_text().encode("utf-8")
+        return version
 
     def write_file(self, path: TreePath, content: bytes) -> None:
-        raise NotImplementedError
+        self._versions[path] = content
 
     def delete_file(self, path: TreePath) -> None:
-        raise NotImplementedError
+        self._versions[path] = None
 
     def save_file(self, path: TreePath) -> SavedFile:
-        raise NotImplementedError
+        return SavedFile(path, self._versions.get(path), path in self._versions)
 
     def restore_file(self, saved: SavedFile) -> None:
-        raise NotImplementedError
+        if saved.was_held:
+            self._versions[saved.path] = saved.held
+        else:
+            self._versions.pop(saved.path, None)
 
     def _parse_file(self, path: AsmPath) -> AsmFile:
         try:
             return parse_asm_file(self._root, path)
         except (OSError, UnicodeDecodeError) as unread:
             raise Unreadable(f"{path}: cannot be read: {unread}") from unread
+
+    def _read_disk(self, path: TreePath) -> bytes | None:
+        if not self.has_file(path):
+            return None
+        try:
+            return (self._root / path).read_bytes()
+        except OSError as unread:
+            raise Unreadable(f"{path}: cannot be read: {unread}") from unread
+
+
+def _parse_content(path: AsmPath, content: bytes) -> AsmFile:
+    """The lines of `content`, under ids that no line of `path` has had."""
+    try:
+        text: str = content.decode("utf-8")
+    except UnicodeDecodeError as unread:
+        raise Unreadable(f"{path}: cannot be read: {unread}") from unread
+    raw_lines: list[RawLine] = [RawLine(part) for part in text.split(LINE_BREAK)]
+    ids: tuple[LineId, ...] = mint_line_ids(path, len(raw_lines))
+    return build_file(path, raw_lines, ids)
