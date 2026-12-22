@@ -33,7 +33,6 @@ class RowReader:
 
     def read_block(self, lines: Sequence[Line]) -> list[MappedFields]:
         """The entries of `lines`, in their order."""
-        variants: MacroVariants = MacroVariants(*self.rows)
         row_names: set[str] = {parse_pattern(row.pattern).macro_name for row in self.rows}
         entries: list[MappedFields] = []
         for line in lines:
@@ -41,7 +40,7 @@ class RowReader:
                 continue
             word: str = find_line_word(line.code)
             if word in row_names:
-                entry: MappedFields = self._read_row(variants, line)
+                entry: MappedFields = self.read_row(line)
                 entries.append(entry)
             elif word in self.unreadable_rows:
                 refused: MappedFields = self._build_problem_entry(line, f"{word} cannot be read")
@@ -51,7 +50,8 @@ class RowReader:
                                  f"{line.code.strip()}")
         return entries
 
-    def _read_row(self, variants: MacroVariants, line: Line) -> MappedFields:
+    def read_row(self, line: Line) -> MappedFields:
+        variants: MacroVariants = MacroVariants(*self.rows)
         candidates: tuple[VariantRead, ...] = variants.read_candidates(self.path, line)
         if len(candidates) != 1:
             reason: str = _explain_unread_row(candidates)

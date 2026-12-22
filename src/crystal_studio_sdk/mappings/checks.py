@@ -27,6 +27,13 @@ def check_round_trip(mapping: EntityFieldMapping, files: LoadedTree,
     return failures
 
 
+def check_map_round_trip(mapping: EntityFieldMapping, files: LoadedTree,
+                         maps: Iterable[MapLabel]) -> list[str]:
+    """As `check_round_trip`, for a mapping with one entry per map: the entry is added again
+    under a new map's label."""
+    raise NotImplementedError
+
+
 def _list_entry_failures(mapping: EntityFieldMapping, files: LoadedTree,
                          entry: MappedFields) -> list[str]:
     """The failures of one entry. The files hold the versions they held before on return."""
