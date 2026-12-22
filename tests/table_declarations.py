@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
@@ -10,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine  # noqa: E402
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText  # noqa: E402
+from crystal_studio_sdk.mappings.tables.head_values import HeadValue, join_direction_flags  # noqa: E402
 from crystal_studio_sdk.mappings.tables.row_order import RowOrder  # noqa: E402
 from crystal_studio_sdk.mappings.tables.table import Table  # noqa: E402
 
@@ -40,6 +42,13 @@ _PRISM_ROW: MacroLine = MacroLine("connection {direction}, {target}, {target_lab
 
 PRISM_CONNECTIONS: Table = Table(file="maps/second_map_headers.asm", head=_PRISM_HEAD,
                                  rows=(_PRISM_ROW,), order=_DIRECTION_ORDER)
+
+
+def build_prism_connections_with_flags() -> Table:
+    """`PRISM_CONNECTIONS` with the flags of its head computed from its rows."""
+    flags: HeadValue = join_direction_flags(" | ", upper=True, empty="0")
+    derived: dict[FieldName, HeadValue] = {FieldName("dirs"): flags}
+    return replace(PRISM_CONNECTIONS, derived_head_args=derived)
 
 
 # --------------------------------------------------------- polished objects
