@@ -12,11 +12,7 @@ versions only: no pinned tree is written to.
 
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
-A test of behaviour that is not built yet is a strict expected failure: it must fail on its
-own assertion, and a marked test that passes fails the file.
-
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_include_writing.py              # markers honoured
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_include_writing.py --runxfail   # markers ignored
+    PYTHONDONTWRITEBYTECODE=1 python tests/test_include_writing.py
 """
 
 from __future__ import annotations
@@ -73,16 +69,6 @@ PRISM_MAP_BLOCKS: IncludeTable = _declarations.PRISM_MAP_BLOCKS
 
 TestFn = Callable[[], None]
 Result = TypeVar("Result")
-
-_EXPECTED_FAILURES: dict[str, str] = {}
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
-
 
 def need(condition: bool, message: str) -> None:
     if not condition:
@@ -157,6 +143,8 @@ PACKED_GLADE_INCBIN_LINE: str = '\tINCBIN "maps/Glade.bin.lz"'
 PARTIAL_INCBIN_LINE: str = GROVE_INCBIN_LINE + ", 0, 4"
 LOWERCASE_INCBIN_LINE: str = '\tincbin "maps/Grove.bin"'
 LABELLED_INCBIN_LINE: str = 'Grove_Part: INCBIN "maps/Grove.bin"'
+#: A macro definition that includes the file of `Grove`.
+MACRO_INCBIN_LINES: tuple[str, ...] = ("MACRO grove_part", GROVE_INCBIN_LINE, "ENDM")
 
 GROVE_FILE: DataPath = DataPath("maps/Grove.bin")
 GLADE_FILE: DataPath = DataPath("maps/Glade.bin")
@@ -404,7 +392,6 @@ def need_readable_addition(lines: tuple[str, ...], wanted: tuple[str, ...],
 
 # ------------------------------------------------------------------- change
 
-@expected_failure("a new label replaces only the map's part of the label line")
 def test_a_rename_keeps_the_colons_and_the_comment() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "Grove_Grid::   ; unreferenced", GROVE_INCBIN_LINE)
     wanted: tuple[str, ...] = (SECTION_LINE, "Copse_Grid::   ; unreferenced", GROVE_INCBIN_LINE)
@@ -412,7 +399,6 @@ def test_a_rename_keeps_the_colons_and_the_comment() -> None:
     change_entry(GRIDS, lines, renaming, wanted)
 
 
-@expected_failure("the text a label form writes before the map stays in a rename")
 def test_a_rename_keeps_the_text_of_the_label_form() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "Grid_Grove_Data:", GROVE_INCBIN_LINE)
     wanted: tuple[str, ...] = (SECTION_LINE, "Grid_Copse_Data:", GROVE_INCBIN_LINE)
@@ -420,28 +406,24 @@ def test_a_rename_keeps_the_text_of_the_label_form() -> None:
     change_entry(PREFIXED_GRIDS, lines, renaming, wanted)
 
 
-@expected_failure("a rename touches no other label of the stack")
 def test_a_rename_in_a_stack_changes_its_own_label_line_alone() -> None:
     wanted: tuple[str, ...] = (*STACKED_LINES[:3], "Thicket_Grid:", *STACKED_LINES[4:])
     renaming: dict[FieldName, SourceText] = build_change(MAP_FIELD, THICKET)
     change_entry(GRIDS, STACKED_LINES, renaming, wanted)
 
 
-@expected_failure("a new label is written without the spaces around it")
 def test_a_padded_new_label_is_written_stripped() -> None:
     wanted: tuple[str, ...] = (*SOLE_LINES[:5], "Copse_Grid:", GROVE_INCBIN_LINE)
     renaming: dict[FieldName, SourceText] = build_change(MAP_FIELD, "  Copse  ")
     change_entry(GRIDS, SOLE_LINES, renaming, wanted)
 
 
-@expected_failure("a word with an underscore first and a digit later is a label")
 def test_a_label_with_an_underscore_and_a_digit_is_taken() -> None:
     wanted: tuple[str, ...] = (*SOLE_LINES[:5], "_Copse2_Grid:", GROVE_INCBIN_LINE)
     renaming: dict[FieldName, SourceText] = build_change(MAP_FIELD, "_Copse2")
     change_entry(GRIDS, SOLE_LINES, renaming, wanted)
 
 
-@expected_failure("a new label sent beside the other values as they are is a rename")
 def test_a_rename_sent_with_the_other_values_is_made() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     values[MAP_FIELD] = SourceText(COPSE)
@@ -449,13 +431,11 @@ def test_a_rename_sent_with_the_other_values_is_made() -> None:
     change_entry(GRIDS, SOLE_LINES, values, wanted)
 
 
-@expected_failure("an entry's own values patch nothing")
 def test_the_current_values_patch_nothing() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     need_change_patching_nothing(GRIDS, SOLE_LINES, values)
 
 
-@expected_failure("values are compared without the spaces around them")
 def test_the_current_values_padded_patch_nothing() -> None:
     values: dict[FieldName, SourceText] = {MAP_FIELD: SourceText(" Grove "),
                                            SIZE_FIELD: SourceText(f" {NEW_SIZE} "),
@@ -463,13 +443,11 @@ def test_the_current_values_padded_patch_nothing() -> None:
     need_change_patching_nothing(GRIDS, SOLE_LINES, values)
 
 
-@expected_failure("a new label that the file defines is refused")
 def test_a_rename_to_a_taken_label_is_refused() -> None:
     renaming: dict[FieldName, SourceText] = build_change(MAP_FIELD, GLADE)
     need_change_refused(renaming)
 
 
-@expected_failure("a label with code beside it is taken")
 def test_a_rename_to_a_label_defined_beside_code_is_refused() -> None:
     lines: tuple[str, ...] = (*SOLE_LINES, "Copse_Grid: " + COPSE_INCBIN_LINE.strip())
     renaming: dict[FieldName, SourceText] = build_change(MAP_FIELD, COPSE)
@@ -478,43 +456,36 @@ def test_a_rename_to_a_label_defined_beside_code_is_refused() -> None:
         need_refused(lambda: GRIDS.patch_to_change(tree, entry, renaming))
 
 
-@expected_failure("a label holding a path is refused by a rename")
 def test_a_rename_to_a_path_is_refused() -> None:
     renaming: dict[FieldName, SourceText] = build_change(MAP_FIELD, "../x")
     need_change_refused(renaming)
 
 
-@expected_failure("a label of two words is refused by a rename")
 def test_a_rename_to_two_words_is_refused() -> None:
     renaming: dict[FieldName, SourceText] = build_change(MAP_FIELD, "My Map")
     need_change_refused(renaming)
 
 
-@expected_failure("a label opening with a digit is refused by a rename")
 def test_a_rename_to_a_label_opening_with_a_digit_is_refused() -> None:
     renaming: dict[FieldName, SourceText] = build_change(MAP_FIELD, "9Grid")
     need_change_refused(renaming)
 
 
-@expected_failure("a label of letters outside ASCII is refused by a rename")
 def test_a_rename_to_a_label_outside_ascii_is_refused() -> None:
     renaming: dict[FieldName, SourceText] = build_change(MAP_FIELD, "Caf\u00e9")
     need_change_refused(renaming)
 
 
-@expected_failure("a size is not edited as a field")
 def test_another_size_is_refused() -> None:
     changed: dict[FieldName, SourceText] = build_change(SIZE_FIELD, str(NEW_SIZE + 1))
     need_change_refused(changed)
 
 
-@expected_failure("an entry is not moved to another section, even one that is there")
 def test_another_section_is_refused() -> None:
     changed: dict[FieldName, SourceText] = build_change(SECTION_FIELD, OTHER_SECTION_NAME)
     need_change_refused(changed)
 
 
-@expected_failure("a key that is no field of the mapping is refused")
 def test_a_change_of_an_unknown_key_is_refused() -> None:
     changed: dict[FieldName, SourceText] = build_change(UNKNOWN_FIELD, "green")
     need_change_refused(changed)
@@ -522,7 +493,6 @@ def test_a_change_of_an_unknown_key_is_refused() -> None:
 
 # ------------------------------------------------- an entry that is not current
 
-@expected_failure("an entry read with a problem is not edited, though its lines read now")
 def test_a_problem_entry_is_not_edited() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GROVE_LABEL_LINE, "\tdb 1", GROVE_INCBIN_LINE)
     with load_tree(lines) as tree:
@@ -533,7 +503,6 @@ def test_a_problem_entry_is_not_edited() -> None:
         need_every_edit_refused(tree, entry)
 
 
-@expected_failure("an entry whose line is gone is not edited, though its label is defined again")
 def test_an_entry_whose_line_is_gone_is_not_edited() -> None:
     with load_tree(SOLE_LINES) as tree:
         entry: MappedFields = read_entry(GRIDS, tree, GROVE)
@@ -547,7 +516,6 @@ def test_an_entry_whose_line_is_gone_is_not_edited() -> None:
         need_every_edit_refused(tree, entry)
 
 
-@expected_failure("a line whose label names another map now is not edited")
 def test_an_entry_whose_line_names_another_map_is_not_edited() -> None:
     with load_tree(SOLE_LINES) as tree:
         entry: MappedFields = read_entry(GRIDS, tree, GROVE)
@@ -561,7 +529,6 @@ def test_an_entry_whose_line_names_another_map_is_not_edited() -> None:
         need_every_edit_refused(tree, entry)
 
 
-@expected_failure("an entry that now reads with a problem is not edited")
 def test_an_entry_that_now_has_a_problem_is_not_edited() -> None:
     with load_tree(SOLE_LINES) as tree:
         entry: MappedFields = read_entry(GRIDS, tree, GROVE)
@@ -569,7 +536,6 @@ def test_an_entry_that_now_has_a_problem_is_not_edited() -> None:
         need_every_edit_refused(tree, entry)
 
 
-@expected_failure("a rename is patched where the label stands now")
 def test_a_rename_follows_a_label_that_moved_on_its_line() -> None:
     with load_tree(SOLE_LINES) as tree:
         entry: MappedFields = read_entry(GRIDS, tree, GROVE)
@@ -582,7 +548,6 @@ def test_a_rename_follows_a_label_that_moved_on_its_line() -> None:
         need_table(tree, wanted)
 
 
-@expected_failure("a removal sees the labels that stand above the INCBIN now")
 def test_a_removal_follows_a_stack_that_has_grown() -> None:
     with load_tree(SOLE_LINES) as tree:
         entry: MappedFields = read_entry(GRIDS, tree, GROVE)
@@ -596,7 +561,6 @@ def test_a_removal_follows_a_stack_that_has_grown() -> None:
         need_files(tree, FILES)
 
 
-@expected_failure("a rewrite writes the file the entry includes now")
 def test_a_rewrite_follows_an_incbin_that_names_another_file() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GROVE_LABEL_LINE, GROVE_INCBIN_LINE)
     with load_tree(lines) as tree:
@@ -614,7 +578,6 @@ def test_a_rewrite_follows_an_incbin_that_names_another_file() -> None:
 
 # ------------------------------------------------------------ removing a label
 
-@expected_failure("removing the first of stacked labels takes its line alone")
 def test_removing_the_first_label_of_a_stack_takes_its_line_alone() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "", GROVE_LABEL_LINE, GLADE_LABEL_LINE,
                               COPSE_LABEL_LINE, GROVE_INCBIN_LINE)
@@ -622,13 +585,11 @@ def test_removing_the_first_label_of_a_stack_takes_its_line_alone() -> None:
     need_removal(GRIDS, lines, wanted, FILES)
 
 
-@expected_failure("removing a middle label of a stack takes its line alone")
 def test_removing_a_middle_label_of_a_stack_takes_its_line_alone() -> None:
     wanted: tuple[str, ...] = (*STACKED_LINES[:3], *STACKED_LINES[4:])
     need_removal(GRIDS, STACKED_LINES, wanted, FILES)
 
 
-@expected_failure("removing the last of stacked labels leaves the INCBIN to the others")
 def test_removing_the_last_label_of_a_stack_takes_its_line_alone() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "", GLADE_LABEL_LINE, COPSE_LABEL_LINE,
                               GROVE_LABEL_LINE, GROVE_INCBIN_LINE)
@@ -636,7 +597,6 @@ def test_removing_the_last_label_of_a_stack_takes_its_line_alone() -> None:
     need_removal(GRIDS, lines, wanted, FILES)
 
 
-@expected_failure("a label above, past blank and comment lines, is of the same stack")
 def test_a_label_above_blank_and_comment_lines_shares_the_incbin() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, "", "; shared", "",
                               GROVE_LABEL_LINE, GROVE_INCBIN_LINE)
@@ -644,7 +604,6 @@ def test_a_label_above_blank_and_comment_lines_shares_the_incbin() -> None:
     need_removal(GRIDS, lines, wanted, FILES)
 
 
-@expected_failure("a label below, past blank and comment lines, is of the same stack")
 def test_a_label_below_blank_and_comment_lines_shares_the_incbin() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GROVE_LABEL_LINE, "", "; shared", "Glade_Grid::",
                               GROVE_INCBIN_LINE)
@@ -652,7 +611,6 @@ def test_a_label_below_blank_and_comment_lines_shares_the_incbin() -> None:
     need_removal(GRIDS, lines, wanted, FILES)
 
 
-@expected_failure("the stack ends at a labelled line of data")
 def test_a_label_above_a_line_of_data_is_of_no_stack() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, "\tdb 1", GROVE_LABEL_LINE,
                               GROVE_INCBIN_LINE)
@@ -661,7 +619,6 @@ def test_a_label_above_a_line_of_data_is_of_no_stack() -> None:
     need_removal(GRIDS, lines, wanted, files_left)
 
 
-@expected_failure("the stack ends at a local label")
 def test_a_label_above_a_local_label_is_of_no_stack() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, ".part:", GROVE_LABEL_LINE,
                               GROVE_INCBIN_LINE)
@@ -669,28 +626,24 @@ def test_a_label_above_a_local_label_is_of_no_stack() -> None:
     need_removal(GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("a sole entry goes with the blank line above it and its file")
 def test_removing_a_sole_entry_takes_the_blank_line_above_and_the_file() -> None:
     lines: tuple[str, ...] = (*SOLE_LINES, "", COPSE_LABEL_LINE, COPSE_INCBIN_LINE)
     wanted: tuple[str, ...] = (*SOLE_LINES[:4], "", COPSE_LABEL_LINE, COPSE_INCBIN_LINE)
     need_removal(GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("a line of spaces above a sole entry is blank")
 def test_removing_a_sole_entry_takes_a_line_of_spaces_above() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "  \t", GROVE_LABEL_LINE, GROVE_INCBIN_LINE)
     wanted: tuple[str, ...] = (SECTION_LINE,)
     need_removal(GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("one blank line goes with an entry, not every one above it")
 def test_removing_a_sole_entry_takes_one_blank_line() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "", "", GROVE_LABEL_LINE, GROVE_INCBIN_LINE)
     wanted: tuple[str, ...] = lines[:2]
     need_removal(GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("an entry adjoining others takes no other line with it")
 def test_removing_an_adjoining_entry_takes_its_two_lines() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE,
                               GROVE_LABEL_LINE, GROVE_INCBIN_LINE, COPSE_LABEL_LINE,
@@ -699,7 +652,6 @@ def test_removing_an_adjoining_entry_takes_its_two_lines() -> None:
     need_removal(GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("a comment above a sole entry stays")
 def test_removing_a_sole_entry_keeps_a_comment_above() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "", "; the grove", GROVE_LABEL_LINE,
                               GROVE_INCBIN_LINE)
@@ -707,58 +659,54 @@ def test_removing_a_sole_entry_keeps_a_comment_above() -> None:
     need_removal(GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("lines between a label and its INCBIN stay")
 def test_removing_a_sole_entry_keeps_the_lines_between_label_and_incbin() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GROVE_LABEL_LINE, "; its grid", GROVE_INCBIN_LINE)
     wanted: tuple[str, ...] = (SECTION_LINE, "; its grid")
     need_removal(GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("the source file goes, not the built path the INCBIN writes")
 def test_removing_a_packed_grid_deletes_the_source_file() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GROVE_LABEL_LINE, PACKED_GROVE_INCBIN_LINE)
     wanted: tuple[str, ...] = (SECTION_LINE,)
     need_removal(PACKED_GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("a file named after something else is not deleted")
 def test_removing_an_entry_of_a_file_named_after_another_keeps_the_file() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GROVE_LABEL_LINE, COPSE_INCBIN_LINE)
     wanted: tuple[str, ...] = (SECTION_LINE,)
     need_removal(GRIDS, lines, wanted, FILES)
 
 
-@expected_failure("a file that a second INCBIN names is kept")
 def test_a_file_included_twice_is_kept_by_removal() -> None:
     need_file_kept_by_removal(GROVE_INCBIN_LINE)
 
 
-@expected_failure("a file that another line includes in part is kept")
 def test_a_file_included_in_part_elsewhere_is_kept_by_removal() -> None:
     need_file_kept_by_removal(PARTIAL_INCBIN_LINE)
 
 
-@expected_failure("a lowercase incbin names its file")
 def test_a_file_named_by_a_lowercase_incbin_is_kept_by_removal() -> None:
     need_file_kept_by_removal(LOWERCASE_INCBIN_LINE)
 
 
-@expected_failure("an incbin behind a label names its file")
 def test_a_file_named_behind_a_label_is_kept_by_removal() -> None:
     need_file_kept_by_removal(LABELLED_INCBIN_LINE)
 
 
-@expected_failure("a file whose source another line includes is kept")
+def test_a_file_included_in_a_macro_definition_is_kept_by_removal() -> None:
+    lines: tuple[str, ...] = (*SOLE_LINES, *MACRO_INCBIN_LINES)
+    wanted: tuple[str, ...] = (*SOLE_LINES[:4], *MACRO_INCBIN_LINES)
+    need_removal(GRIDS, lines, wanted, FILES)
+
+
 def test_a_packed_grid_whose_source_is_included_is_kept_by_removal() -> None:
     need_file_kept_by_removal(GROVE_INCBIN_LINE, PACKED_GRIDS, PACKED_SOLE_LINES)
 
 
-@expected_failure("a file whose built path another line includes is kept")
 def test_a_packed_grid_included_twice_is_kept_by_removal() -> None:
     need_file_kept_by_removal(PACKED_GROVE_INCBIN_LINE, PACKED_GRIDS, PACKED_SOLE_LINES)
 
 
-@expected_failure("a path in a comment names no file")
 def test_a_path_in_a_comment_does_not_keep_the_file() -> None:
     comment: str = "; was " + GROVE_INCBIN_LINE.strip()
     lines: tuple[str, ...] = (*SOLE_LINES, comment)
@@ -768,7 +716,6 @@ def test_a_path_in_a_comment_does_not_keep_the_file() -> None:
 
 # ---------------------------------------------------- removing a made section
 
-@expected_failure("a section made for a map goes with its last entry and the blank above it")
 def test_the_maps_own_section_is_removed_with_its_entry() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "",
                               OWN_SECTION_LINE, GROVE_LABEL_LINE, GROVE_INCBIN_LINE,
@@ -777,7 +724,6 @@ def test_the_maps_own_section_is_removed_with_its_entry() -> None:
     need_removal(MINTING_GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("the blank above the label and the blank above its removed section both go")
 def test_the_maps_own_section_is_removed_across_the_blank_above_its_entry() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "",
                               OWN_SECTION_LINE, "", GROVE_LABEL_LINE, GROVE_INCBIN_LINE,
@@ -786,7 +732,6 @@ def test_the_maps_own_section_is_removed_across_the_blank_above_its_entry() -> N
     need_removal(MINTING_GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("a section left with comments alone holds no line with code")
 def test_the_maps_own_section_holding_only_a_comment_is_removed() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE,
                               OWN_SECTION_LINE, GROVE_LABEL_LINE, GROVE_INCBIN_LINE, "; end")
@@ -794,7 +739,6 @@ def test_the_maps_own_section_holding_only_a_comment_is_removed() -> None:
     need_removal(MINTING_GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("a section that holds another line stays")
 def test_the_maps_own_section_holding_another_entry_is_kept() -> None:
     lines: tuple[str, ...] = (OWN_SECTION_LINE, GROVE_LABEL_LINE, GROVE_INCBIN_LINE,
                               COPSE_LABEL_LINE, COPSE_INCBIN_LINE)
@@ -802,7 +746,6 @@ def test_the_maps_own_section_holding_another_entry_is_kept() -> None:
     need_removal(MINTING_GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("a table that makes no section removes none")
 def test_a_table_that_makes_no_section_keeps_an_emptied_one() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "", OWN_SECTION_LINE, GROVE_LABEL_LINE,
                               GROVE_INCBIN_LINE)
@@ -810,7 +753,6 @@ def test_a_table_that_makes_no_section_keeps_an_emptied_one() -> None:
     need_removal(GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("a section not named after the map is never removed")
 def test_an_emptied_section_named_otherwise_is_kept() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "", OTHER_SECTION_LINE, GROVE_LABEL_LINE,
                               GROVE_INCBIN_LINE)
@@ -818,7 +760,6 @@ def test_an_emptied_section_named_otherwise_is_kept() -> None:
     need_removal(MINTING_GRIDS, lines, wanted, FILES_WITHOUT_GROVE)
 
 
-@expected_failure("an empty section named after the map goes with the map that joined it")
 def test_an_empty_section_of_the_maps_own_goes_with_the_map() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE,
                               OWN_SECTION_LINE, OTHER_SECTION_LINE, COPSE_LABEL_LINE,
@@ -835,24 +776,20 @@ def test_an_empty_section_of_the_maps_own_goes_with_the_map() -> None:
 
 # ------------------------------------------------------------------- rewriting
 
-@expected_failure("a grid of one map is written to its file")
 def test_a_rewrite_writes_the_included_file() -> None:
     need_rewrite(GRIDS, SOLE_LINES, GROVE_FILE)
 
 
-@expected_failure("a rewrite writes the source file, not the built path")
 def test_a_rewrite_of_a_packed_grid_writes_the_source_file() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GROVE_LABEL_LINE, PACKED_GROVE_INCBIN_LINE)
     need_rewrite(PACKED_GRIDS, lines, GROVE_FILE)
 
 
-@expected_failure("a grid of one map is rewritten whatever its file is named")
 def test_a_rewrite_writes_a_file_named_after_another() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GROVE_LABEL_LINE, COPSE_INCBIN_LINE)
     need_rewrite(GRIDS, lines, COPSE_FILE)
 
 
-@expected_failure("a shared grid is not rewritten, and the other labels are named")
 def test_a_rewrite_of_a_stacked_grid_is_refused_naming_the_other_labels() -> None:
     with load_tree(STACKED_LINES) as tree:
         entry: MappedFields = read_entry(GRIDS, tree, GROVE)
@@ -862,27 +799,32 @@ def test_a_rewrite_of_a_stacked_grid_is_refused_naming_the_other_labels() -> Non
             need(label in str(refusal), f"the refusal does not name {label}: {refusal}")
 
 
-@expected_failure("a file that a second INCBIN names is not rewritten")
 def test_a_rewrite_of_a_file_included_twice_is_refused() -> None:
     need_rewrite_refused_for_second_incbin(GROVE_INCBIN_LINE)
 
 
-@expected_failure("a file that another line includes in part is not rewritten")
 def test_a_rewrite_of_a_file_included_in_part_elsewhere_is_refused() -> None:
     need_rewrite_refused_for_second_incbin(PARTIAL_INCBIN_LINE)
 
 
-@expected_failure("a file that a lowercase incbin names is not rewritten")
 def test_a_rewrite_of_a_file_named_by_a_lowercase_incbin_is_refused() -> None:
     need_rewrite_refused_for_second_incbin(LOWERCASE_INCBIN_LINE)
 
 
-@expected_failure("a file named behind a label is not rewritten")
 def test_a_rewrite_of_a_file_named_behind_a_label_is_refused() -> None:
     need_rewrite_refused_for_second_incbin(LABELLED_INCBIN_LINE)
 
 
-@expected_failure("the content a file holds patches nothing")
+def test_a_rewrite_of_a_file_included_in_a_macro_definition_is_refused() -> None:
+    lines: tuple[str, ...] = (*SOLE_LINES, *MACRO_INCBIN_LINES)
+    incbin_number: int = len(lines) - 1
+    with load_tree(lines) as tree:
+        entry: MappedFields = read_entry(GRIDS, tree, GROVE)
+        refusal: MappingRefused = need_refused(
+            lambda: GRIDS.patch_to_rewrite_file(tree, entry, NEW_BYTES))
+        need_line_named(refusal, incbin_number)
+
+
 def test_a_rewrite_with_the_same_content_patches_nothing() -> None:
     with load_tree(SOLE_LINES) as tree:
         entry: MappedFields = read_entry(GRIDS, tree, GROVE)
@@ -891,7 +833,6 @@ def test_a_rewrite_with_the_same_content_patches_nothing() -> None:
         need(patches == [], f"the patches are {patches}, expected none")
 
 
-@expected_failure("the content compared is the one the tree holds, not the disk's")
 def test_a_rewrite_with_the_content_written_before_patches_nothing() -> None:
     with load_tree(SOLE_LINES) as tree:
         tree.write_file(GROVE_FILE, NEW_BYTES)
@@ -901,44 +842,37 @@ def test_a_rewrite_with_the_content_written_before_patches_nothing() -> None:
         need(patches == [], f"the patches are {patches}, expected none")
 
 
-@expected_failure("a file whose source another line includes is not rewritten")
 def test_a_rewrite_of_a_packed_grid_whose_source_is_included_is_refused() -> None:
     need_rewrite_refused_for_second_incbin(GROVE_INCBIN_LINE, PACKED_GRIDS, PACKED_SOLE_LINES)
 
 
-@expected_failure("a file whose built path another line includes is not rewritten")
 def test_a_rewrite_of_a_packed_grid_included_twice_is_refused() -> None:
     need_rewrite_refused_for_second_incbin(PACKED_GROVE_INCBIN_LINE, PACKED_GRIDS,
                                            PACKED_SOLE_LINES)
 
 
-@expected_failure("a shared grid is refused before its content is compared")
 def test_a_rewrite_of_a_stacked_grid_with_its_own_content_is_refused() -> None:
     with load_tree(STACKED_LINES) as tree:
         entry: MappedFields = read_entry(GRIDS, tree, GROVE)
         need_refused(lambda: GRIDS.patch_to_rewrite_file(tree, entry, GROVE_BYTES))
 
 
-@expected_failure("a file included twice is refused before its content is compared")
 def test_a_rewrite_of_a_file_included_twice_with_its_own_content_is_refused() -> None:
     need_rewrite_refused_for_second_incbin(GROVE_INCBIN_LINE, content=GROVE_BYTES)
 
 
-@expected_failure("content of another size is written")
 def test_a_rewrite_writes_content_of_another_size() -> None:
     need_rewrite(GRIDS, SOLE_LINES, GROVE_FILE, content=GLADE_BYTES)
 
 
 # ------------------------------------------------------- where an entry is put
 
-@expected_failure("an entry joins blank-separated ones with a blank line")
 def test_an_addition_to_blank_separated_entries_adds_a_blank_line() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "", GLADE_LABEL_LINE, GLADE_INCBIN_LINE)
     wanted: tuple[str, ...] = (*lines, "", GROVE_LABEL_LINE, GROVE_INCBIN_LINE)
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("an entry joins adjoining ones without a blank line")
 def test_an_addition_to_adjoining_entries_adds_no_blank_line() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE,
                               COPSE_LABEL_LINE, COPSE_INCBIN_LINE)
@@ -946,7 +880,6 @@ def test_an_addition_to_adjoining_entries_adds_no_blank_line() -> None:
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("the last stack of the section says whether a blank line comes first")
 def test_a_blank_line_above_an_earlier_stack_alone_adds_none() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "", GLADE_LABEL_LINE, GLADE_INCBIN_LINE,
                               COPSE_LABEL_LINE, COPSE_INCBIN_LINE)
@@ -954,7 +887,6 @@ def test_a_blank_line_above_an_earlier_stack_alone_adds_none() -> None:
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("a blank line above the first label of the last stack is repeated")
 def test_a_blank_line_above_the_last_stack_is_repeated() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "",
                               "Thicket_Grid:", COPSE_LABEL_LINE, COPSE_INCBIN_LINE)
@@ -962,7 +894,6 @@ def test_a_blank_line_above_the_last_stack_is_repeated() -> None:
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("a blank line inside the last stack is not one above it")
 def test_a_blank_line_inside_the_last_stack_adds_none() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, "", COPSE_LABEL_LINE,
                               COPSE_INCBIN_LINE)
@@ -970,7 +901,6 @@ def test_a_blank_line_inside_the_last_stack_adds_none() -> None:
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("an empty section takes the entry right after its line")
 def test_an_addition_to_an_empty_section_follows_the_section_line() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "; nothing yet", "", OTHER_SECTION_LINE, "",
                               GLADE_LABEL_LINE, GLADE_INCBIN_LINE)
@@ -978,7 +908,6 @@ def test_an_addition_to_an_empty_section_follows_the_section_line() -> None:
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("the section asked for gets the entry, above what trails its last code")
 def test_an_addition_goes_to_the_middle_section_of_three() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE,
                               OTHER_SECTION_LINE, COPSE_LABEL_LINE, COPSE_INCBIN_LINE, "",
@@ -989,14 +918,12 @@ def test_an_addition_goes_to_the_middle_section_of_three() -> None:
     need_addition(GRIDS, lines, wanted, values)
 
 
-@expected_failure("the entry follows the section's last line with code, data included")
 def test_an_addition_follows_data_at_the_end_of_the_section() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "\tdb 1")
     wanted: tuple[str, ...] = (*lines, GROVE_LABEL_LINE, GROVE_INCBIN_LINE)
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("a section ends at ENDSECTION")
 def test_an_addition_goes_before_the_end_of_its_section() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "ENDSECTION",
                               "DEF GRIDS_END EQU 1")
@@ -1004,7 +931,6 @@ def test_an_addition_goes_before_the_end_of_its_section() -> None:
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("a section ends at PUSHS, and the entry added above it can be read")
 def test_an_addition_goes_above_a_pushs() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "PUSHS",
                               OTHER_SECTION_LINE, COPSE_LABEL_LINE, COPSE_INCBIN_LINE, "POPS")
@@ -1012,7 +938,6 @@ def test_an_addition_goes_above_a_pushs() -> None:
                                    *lines[3:]), SECTION_NAME)
 
 
-@expected_failure("a section ends at pops, and the entry added above it can be read")
 def test_an_addition_goes_above_a_lowercase_pops() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "pushs", OTHER_SECTION_LINE, COPSE_LABEL_LINE,
                               COPSE_INCBIN_LINE, "pops", GLADE_LABEL_LINE, GLADE_INCBIN_LINE)
@@ -1020,7 +945,6 @@ def test_an_addition_goes_above_a_lowercase_pops() -> None:
                                    *lines[5:]), OTHER_SECTION_NAME)
 
 
-@expected_failure("a lowercase endsection ends a section")
 def test_an_addition_goes_before_a_lowercase_endsection() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "endsection",
                               "DEF GRIDS_END EQU 1")
@@ -1028,7 +952,6 @@ def test_an_addition_goes_before_a_lowercase_endsection() -> None:
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("a lowercase section line opens the next section")
 def test_an_addition_goes_before_a_lowercase_section_line() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE,
                               f'section "{OTHER_SECTION_NAME}", ROMX', COPSE_LABEL_LINE,
@@ -1037,7 +960,6 @@ def test_an_addition_goes_before_a_lowercase_section_line() -> None:
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("a section line that is not read still ends the section above")
 def test_an_addition_goes_before_a_union_section() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE,
                               f'SECTION UNION "{OTHER_SECTION_NAME}", WRAM0', "wGrid: ds 1")
@@ -1045,7 +967,6 @@ def test_an_addition_goes_before_a_union_section() -> None:
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("a section line inside a macro definition ends no section")
 def test_an_addition_reads_past_a_section_inside_a_macro_definition() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "MACRO open",
                               OTHER_SECTION_LINE, "ENDM", COPSE_LABEL_LINE, COPSE_INCBIN_LINE)
@@ -1053,7 +974,6 @@ def test_an_addition_reads_past_a_section_inside_a_macro_definition() -> None:
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("the entry takes the indent of the file's last INCBIN")
 def test_an_addition_takes_the_indent_of_the_last_incbin() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE,
                               OTHER_SECTION_LINE, COPSE_LABEL_LINE,
@@ -1063,21 +983,26 @@ def test_an_addition_takes_the_indent_of_the_last_incbin() -> None:
     need_addition(GRIDS, lines, wanted)
 
 
-@expected_failure("the INCBIN adds the built suffix, the file written is the source")
+def test_an_addition_takes_no_indent_from_a_macro_definition() -> None:
+    lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE,
+                              OTHER_SECTION_LINE, "MACRO copse_part",
+                              '    INCBIN "maps/Copse.bin"', "ENDM")
+    wanted: tuple[str, ...] = (*lines[:3], GROVE_LABEL_LINE, GROVE_INCBIN_LINE, *lines[3:])
+    need_addition(GRIDS, lines, wanted)
+
+
 def test_an_addition_writes_the_built_suffix_and_makes_the_source_file() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, PACKED_GLADE_INCBIN_LINE)
     wanted: tuple[str, ...] = (*lines, GROVE_LABEL_LINE, PACKED_GROVE_INCBIN_LINE)
     need_addition(PACKED_GRIDS, lines, wanted)
 
 
-@expected_failure("a new label has the form of the table's labels")
 def test_an_addition_writes_the_label_form() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "Grid_Glade_Data:", GLADE_INCBIN_LINE)
     wanted: tuple[str, ...] = (*lines, "Grid_Grove_Data:", GROVE_INCBIN_LINE)
     need_addition(PREFIXED_GRIDS, lines, wanted)
 
 
-@expected_failure("a padded label of the added map is written without its spaces")
 def test_an_addition_takes_a_padded_label() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE)
     wanted: tuple[str, ...] = (*lines, GROVE_LABEL_LINE, GROVE_INCBIN_LINE)
@@ -1086,7 +1011,6 @@ def test_an_addition_takes_a_padded_label() -> None:
     need_addition(GRIDS, lines, wanted, values)
 
 
-@expected_failure("a padded size makes a file of that size")
 def test_an_addition_takes_a_padded_size() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE)
     wanted: tuple[str, ...] = (*lines, GROVE_LABEL_LINE, GROVE_INCBIN_LINE)
@@ -1095,7 +1019,6 @@ def test_an_addition_takes_a_padded_size() -> None:
     need_addition(GRIDS, lines, wanted, values)
 
 
-@expected_failure("a file of the right size at the new path is kept as it is")
 def test_an_addition_keeps_a_file_of_the_right_size() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE)
     values: dict[FieldName, SourceText] = build_addition()
@@ -1111,7 +1034,6 @@ def test_an_addition_keeps_a_file_of_the_right_size() -> None:
 
 # ------------------------------------------------------------ a new section
 
-@expected_failure("a new section goes before ENDSECTION, a blank line first")
 def test_a_new_section_is_made_before_the_end_of_section() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "ENDSECTION")
     wanted: tuple[str, ...] = (*lines[:3], "", OWN_SECTION_LINE, GROVE_LABEL_LINE,
@@ -1120,7 +1042,6 @@ def test_a_new_section_is_made_before_the_end_of_section() -> None:
     need_addition(MINTING_GRIDS, lines, wanted, values)
 
 
-@expected_failure("a new section goes before an endsection in lowercase")
 def test_a_new_section_is_made_before_a_lowercase_endsection() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "endsection")
     wanted: tuple[str, ...] = (*lines[:3], "", OWN_SECTION_LINE, GROVE_LABEL_LINE,
@@ -1129,7 +1050,6 @@ def test_a_new_section_is_made_before_a_lowercase_endsection() -> None:
     need_addition(MINTING_GRIDS, lines, wanted, values)
 
 
-@expected_failure("a new section follows the last code, above the comments that end the file")
 def test_a_new_section_is_made_after_the_last_code_of_the_file() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "",
                               "; add nothing below")
@@ -1139,7 +1059,6 @@ def test_a_new_section_is_made_after_the_last_code_of_the_file() -> None:
     need_addition(MINTING_GRIDS, lines, wanted, values)
 
 
-@expected_failure("the map's own section is made when it is asked for by name")
 def test_the_maps_own_section_is_made_when_named() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE)
     wanted: tuple[str, ...] = (*lines, "", OWN_SECTION_LINE, GROVE_LABEL_LINE,
@@ -1148,7 +1067,6 @@ def test_the_maps_own_section_is_made_when_named() -> None:
     need_addition(MINTING_GRIDS, lines, wanted, values)
 
 
-@expected_failure("the map's own section is joined when it is there")
 def test_the_maps_own_section_is_joined_when_it_is_there() -> None:
     lines: tuple[str, ...] = (OWN_SECTION_LINE, COPSE_LABEL_LINE, COPSE_INCBIN_LINE,
                               SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE)
@@ -1157,7 +1075,6 @@ def test_the_maps_own_section_is_joined_when_it_is_there() -> None:
     need_addition(MINTING_GRIDS, lines, wanted, values)
 
 
-@expected_failure("an empty section named after the map is joined, not made again")
 def test_an_empty_section_of_the_maps_own_is_joined() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "",
                               OWN_SECTION_LINE, OTHER_SECTION_LINE, COPSE_LABEL_LINE,
@@ -1167,7 +1084,6 @@ def test_an_empty_section_of_the_maps_own_is_joined() -> None:
     need_addition(MINTING_GRIDS, lines, wanted, values)
 
 
-@expected_failure("a table that may make sections joins the one asked for")
 def test_a_table_that_makes_sections_joins_a_named_one() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE)
     wanted: tuple[str, ...] = (*lines, GROVE_LABEL_LINE, GROVE_INCBIN_LINE)
@@ -1176,25 +1092,21 @@ def test_a_table_that_makes_sections_joins_a_named_one() -> None:
 
 # ------------------------------------------------- an addition and its removal
 
-@expected_failure("adding to blank-separated entries and removing changes nothing")
 def test_an_addition_after_a_blank_line_is_undone_by_removal() -> None:
     need_addition_then_removal_changes_nothing(
         GRIDS, (SECTION_LINE, "", GLADE_LABEL_LINE, GLADE_INCBIN_LINE))
 
 
-@expected_failure("adding to adjoining entries and removing changes nothing")
 def test_an_addition_to_adjoining_entries_is_undone_by_removal() -> None:
     need_addition_then_removal_changes_nothing(
         GRIDS, (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "", "; end"))
 
 
-@expected_failure("adding to an empty section and removing changes nothing")
 def test_an_addition_to_an_empty_section_is_undone_by_removal() -> None:
     need_addition_then_removal_changes_nothing(
         GRIDS, (SECTION_LINE, "", OTHER_SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE))
 
 
-@expected_failure("adding to a section between others and removing changes nothing")
 def test_an_addition_to_a_middle_section_is_undone_by_removal() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE,
                               OTHER_SECTION_LINE, "", COPSE_LABEL_LINE, COPSE_INCBIN_LINE, "",
@@ -1202,20 +1114,17 @@ def test_an_addition_to_a_middle_section_is_undone_by_removal() -> None:
     need_addition_then_removal_changes_nothing(GRIDS, lines, OTHER_SECTION_NAME)
 
 
-@expected_failure("making a section before ENDSECTION and removing changes nothing")
 def test_a_new_section_before_the_end_is_undone_by_removal() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "ENDSECTION")
     need_addition_then_removal_changes_nothing(MINTING_GRIDS, lines, None)
 
 
-@expected_failure("making a section above the last comments and removing changes nothing")
 def test_a_new_section_above_comments_is_undone_by_removal() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "",
                               "; add nothing below")
     need_addition_then_removal_changes_nothing(MINTING_GRIDS, lines, None)
 
 
-@expected_failure("a map removed takes its grid, though its addition found the file there")
 def test_removing_an_added_map_deletes_the_file_its_addition_kept() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     with load_tree((SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE)) as tree:
@@ -1227,105 +1136,90 @@ def test_removing_an_added_map_deletes_the_file_its_addition_kept() -> None:
 
 # ----------------------------------------------------------- refused additions
 
-@expected_failure("a map is not added without its label")
 def test_an_addition_without_a_label_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     del values[MAP_FIELD]
     need_addition_refused(values)
 
 
-@expected_failure("a map is not added with another map's label")
 def test_an_addition_with_another_label_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     values[MAP_FIELD] = SourceText(COPSE)
     need_addition_refused(values)
 
 
-@expected_failure("a label holding a path is refused by an addition")
 def test_an_addition_of_a_path_as_label_is_refused() -> None:
     label: MapLabel = MapLabel("../x")
     values: dict[FieldName, SourceText] = build_addition(label)
     need_addition_refused(values, map=label)
 
 
-@expected_failure("a label of two words is refused by an addition")
 def test_an_addition_of_two_words_as_label_is_refused() -> None:
     label: MapLabel = MapLabel("My Map")
     values: dict[FieldName, SourceText] = build_addition(label)
     need_addition_refused(values, map=label)
 
 
-@expected_failure("a label opening with a digit is refused by an addition")
 def test_an_addition_of_a_label_opening_with_a_digit_is_refused() -> None:
     label: MapLabel = MapLabel("9Grid")
     values: dict[FieldName, SourceText] = build_addition(label)
     need_addition_refused(values, map=label)
 
 
-@expected_failure("a label of letters outside ASCII is refused by an addition")
 def test_an_addition_of_a_label_outside_ascii_is_refused() -> None:
     label: MapLabel = MapLabel("Caf\u00e9")
     values: dict[FieldName, SourceText] = build_addition(label)
     need_addition_refused(values, map=label)
 
 
-@expected_failure("a key that is no field of the mapping is refused")
 def test_an_addition_with_an_unknown_key_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     values[UNKNOWN_FIELD] = SourceText("green")
     need_addition_refused(values)
 
 
-@expected_failure("a new file needs a size")
 def test_an_addition_without_a_size_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     del values[SIZE_FIELD]
     need_addition_refused(values)
 
 
-@expected_failure("a size of nothing is refused")
 def test_an_addition_of_size_zero_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     values[SIZE_FIELD] = SourceText("0")
     need_addition_refused(values)
 
 
-@expected_failure("a size below zero is refused")
 def test_an_addition_of_a_negative_size_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     values[SIZE_FIELD] = SourceText("-1")
     need_addition_refused(values)
 
 
-@expected_failure("a size that is no whole number is refused")
 def test_an_addition_of_a_fractional_size_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     values[SIZE_FIELD] = SourceText("1.5")
     need_addition_refused(values)
 
 
-@expected_failure("a size with a separator between its digits is refused")
 def test_an_addition_of_a_size_with_a_separator_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     values[SIZE_FIELD] = SourceText("1_000")
     need_addition_refused(values)
 
 
-@expected_failure("a size of digits outside ASCII is refused")
 def test_an_addition_of_a_size_outside_ascii_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     values[SIZE_FIELD] = SourceText("\u0661\u0662")
     need_addition_refused(values)
 
 
-@expected_failure("a map whose label is defined is not added")
 def test_an_addition_of_a_defined_label_is_refused() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GROVE_LABEL_LINE, GLADE_INCBIN_LINE)
     values: dict[FieldName, SourceText] = build_addition()
     need_addition_refused(values, lines=lines)
 
 
-@expected_failure("a map whose label is defined beside code is not added")
 def test_an_addition_of_a_label_defined_beside_code_is_refused() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "Grove_Grid: db 1", GLADE_LABEL_LINE,
                               GLADE_INCBIN_LINE)
@@ -1333,31 +1227,26 @@ def test_an_addition_of_a_label_defined_beside_code_is_refused() -> None:
     need_addition_refused(values, lines=lines)
 
 
-@expected_failure("a table that makes no section needs one named")
 def test_an_addition_without_a_section_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition(section=None)
     need_addition_refused(values)
 
 
-@expected_failure("a section that is not there is not made by a table that makes none")
 def test_an_addition_to_an_unknown_section_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition(section=ABSENT_SECTION_NAME)
     need_addition_refused(values)
 
 
-@expected_failure("a table that makes no section does not make one named after the map")
 def test_a_table_that_makes_no_section_refuses_the_maps_own() -> None:
     values: dict[FieldName, SourceText] = build_addition(section=GROVE_OWN_SECTION)
     need_addition_refused(values)
 
 
-@expected_failure("only the map's own section is made")
 def test_a_section_named_otherwise_is_not_made() -> None:
     values: dict[FieldName, SourceText] = build_addition(section=ABSENT_SECTION_NAME)
     need_addition_refused(values, table=MINTING_GRIDS)
 
 
-@expected_failure("a section inside a macro definition is not in the file")
 def test_an_addition_to_a_section_inside_a_macro_definition_is_refused() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE, "MACRO open",
                               OTHER_SECTION_LINE, "ENDM")
@@ -1365,47 +1254,50 @@ def test_an_addition_to_a_section_inside_a_macro_definition_is_refused() -> None
     need_addition_refused(values, lines=lines)
 
 
-@expected_failure("a file with no INCBIN gives no indent")
 def test_an_addition_to_a_file_without_an_incbin_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     need_addition_refused(values, lines=(SECTION_LINE, "; none yet"))
 
 
-@expected_failure("a file of another size at the new path is not overwritten")
 def test_an_addition_over_a_file_of_another_size_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_addition()
     files: dict[DataPath, bytes] = {**FILES_WITHOUT_GROVE, GROVE_FILE: GLADE_BYTES}
     need_addition_refused(values, files=files)
 
 
-@expected_failure("a new map shares no grid with an INCBIN that is there")
 def test_an_addition_of_an_included_path_is_refused() -> None:
     need_addition_refused_for_included_path(GRIDS, GROVE_INCBIN_LINE)
 
 
-@expected_failure("the path checked is the one the new INCBIN would write")
 def test_an_addition_of_an_included_packed_path_is_refused() -> None:
     need_addition_refused_for_included_path(PACKED_GRIDS, PACKED_GROVE_INCBIN_LINE)
 
 
-@expected_failure("a new map shares no grid that another line includes in part")
 def test_an_addition_of_a_path_included_in_part_is_refused() -> None:
     need_addition_refused_for_included_path(GRIDS, PARTIAL_INCBIN_LINE)
 
 
-@expected_failure("a new map shares no grid that a lowercase incbin names")
 def test_an_addition_of_a_path_named_by_a_lowercase_incbin_is_refused() -> None:
     need_addition_refused_for_included_path(GRIDS, LOWERCASE_INCBIN_LINE)
 
 
-@expected_failure("a new map shares no grid named behind a label")
 def test_an_addition_of_a_path_named_behind_a_label_is_refused() -> None:
     need_addition_refused_for_included_path(GRIDS, LABELLED_INCBIN_LINE)
 
 
-@expected_failure("a new map shares no grid whose source another line includes")
 def test_an_addition_of_a_packed_path_whose_source_is_included_is_refused() -> None:
     need_addition_refused_for_included_path(PACKED_GRIDS, GROVE_INCBIN_LINE)
+
+
+def test_an_addition_of_a_path_included_in_a_macro_definition_is_refused() -> None:
+    lines: tuple[str, ...] = (SECTION_LINE, GLADE_LABEL_LINE, GLADE_INCBIN_LINE,
+                              *MACRO_INCBIN_LINES)
+    incbin_number: int = len(lines) - 1
+    values: dict[FieldName, SourceText] = build_addition()
+    with load_tree(lines) as tree:
+        refusal: MappingRefused = need_refused(
+            lambda: GRIDS.patch_to_add(tree, GROVE, values))
+        need_line_named(refusal, incbin_number)
 
 
 # --------------------------------------------------------------- real trees
@@ -1613,52 +1505,42 @@ def need_own_files_deleted(pinned: PinnedBlocks) -> None:
     need_same_maps(pinned.folder, "delete another file", misdirected, set())
 
 
-@expected_failure("every map of pokecrystal survives being added again and removed")
 def test_every_map_of_pokecrystal_survives_addition_and_removal() -> None:
     need_every_map_round_trip(VANILLA)
 
 
-@expected_failure("every map of polishedcrystal survives being added again and removed")
 def test_every_map_of_polishedcrystal_survives_addition_and_removal() -> None:
     need_every_map_round_trip(POLISHED)
 
 
-@expected_failure("every map of pokeprism survives being added again and removed")
 def test_every_map_of_prism_survives_addition_and_removal() -> None:
     need_every_map_round_trip(PRISM)
 
 
-@expected_failure("the shared grids of pokecrystal are the ones not rewritten")
 def test_the_shared_grids_of_pokecrystal_are_not_rewritten() -> None:
     need_shared_grids_refused(VANILLA)
 
 
-@expected_failure("the shared grids of polishedcrystal are the ones not rewritten")
 def test_the_shared_grids_of_polishedcrystal_are_not_rewritten() -> None:
     need_shared_grids_refused(POLISHED)
 
 
-@expected_failure("the shared grids of pokeprism are the ones not rewritten")
 def test_the_shared_grids_of_prism_are_not_rewritten() -> None:
     need_shared_grids_refused(PRISM)
 
 
-@expected_failure("a map of pokecrystal takes its file with it only when it is its own")
 def test_removing_a_map_of_pokecrystal_deletes_only_its_own_file() -> None:
     need_own_files_deleted(VANILLA)
 
 
-@expected_failure("a map of polishedcrystal takes its file with it only when it is its own")
 def test_removing_a_map_of_polishedcrystal_deletes_only_its_own_file() -> None:
     need_own_files_deleted(POLISHED)
 
 
-@expected_failure("a map of pokeprism takes its file with it only when it is its own")
 def test_removing_a_map_of_prism_deletes_only_its_own_file() -> None:
     need_own_files_deleted(PRISM)
 
 
-@expected_failure("a name no map has is not given a grid that polishedcrystal includes")
 def test_no_addition_takes_a_grid_polishedcrystal_includes() -> None:
     root: Path = require_tree_root(POLISHED.folder)
     maps: list[MapLabel] = list_maps(POLISHED, root)
@@ -1680,7 +1562,6 @@ def test_no_addition_takes_a_grid_polishedcrystal_includes() -> None:
              f"{addition.map}: the refusal does not name line {addition.included_on}: {refusal}")
 
 
-@expected_failure("every map of polishedcrystal can get a section of its own and lose it")
 def test_every_new_section_of_polishedcrystal_leaves_with_its_entry() -> None:
     root: Path = require_tree_root(POLISHED.folder)
     maps: list[MapLabel] = list_maps(POLISHED, root)
@@ -1713,37 +1594,23 @@ def collect_tests() -> list[tuple[str, TestFn]]:
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
-    unexpected: int = 0
+def main() -> int:
+    failed: int = 0
     started: float = time.perf_counter()
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
-        except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
-            continue
         except Exception as exc:
-            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            unexpected += 1
+            detail: str = str(exc) or type(exc).__name__
+            print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
+            failed += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\nrun time {time.perf_counter() - started:.1f}s")
-    print(f"{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
-    return 1 if unexpected else 0
+    print(f"{'FAILURES: ' + str(failed) if failed else 'all ok'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     sys.exit(exit_code)

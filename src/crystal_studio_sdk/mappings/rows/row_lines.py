@@ -51,3 +51,10 @@ def list_lines_after(asm_file: AsmFile, id: LineId) -> tuple[Line, ...]:
     start: Line = asm_file.find_line(id)
     lines: tuple[Line, ...] = asm_file.get_lines(LineScope.OUTSIDE_MACROS)
     return tuple(line for line in lines if line.number > start.number)
+
+
+def find_blank_line_above(asm_file: AsmFile, line: Line) -> Line | None:
+    """The line directly above `line` when it holds no code and no comment, else None."""
+    above: list[Line] = [each for each in asm_file.lines if each.number == line.number - 1]
+    blank: list[Line] = [each for each in above if not each.code.strip() and not each.comment]
+    return blank[0] if blank else None

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import takewhile
 from typing import NamedTuple, NewType
 
 from pret_toolkit.asmedit.linemodel.asm_file import AsmFile, LineScope
@@ -11,12 +12,13 @@ from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 
-from ..rows.row_lines import find_line_word
+from ..rows.row_lines import find_line_word, list_lines_after
 from .quoted import find_quoted_content
 
 _SECTION_WORD: str = "section"
 #: Past one of these, going up, which section is open is not read.
 _SEARCH_ENDING_WORDS: frozenset[str] = frozenset({"endsection", "pushs", "pops"})
+_SECTION_ENDING_WORDS: frozenset[str] = _SEARCH_ENDING_WORDS | {_SECTION_WORD}
 _NAME_FIELD: FieldName = FieldName("name")
 _SECTION: MacroLine = MacroLine("SECTION {name}, {type}, {bank?}, {align?}")
 
@@ -39,11 +41,24 @@ def find_enclosing_section(asm_file: AsmFile, line_id: LineId) -> SectionLine | 
 
 
 def find_named_section(asm_file: AsmFile, name: SectionName) -> SectionLine | None:
-    raise NotImplementedError
+    """The first `SECTION` line that can be read and has `name`, macro definitions left out."""
+    for line in asm_file.get_lines(LineScope.OUTSIDE_MACROS):
+        if find_line_word(line.code).lower() != _SECTION_WORD:
+            continue
+        section: SectionLine | None = _read_section_line(asm_file.path, line)
+        if section is not None and section.name == name:
+            return section
+    return None
 
 
 def list_section_lines(asm_file: AsmFile, section: SectionLine) -> tuple[Line, ...]:
-    raise NotImplementedError
+    """The lines `section` holds, its `SECTION` line and macro definitions left out."""
+    below: tuple[Line, ...] = list_lines_after(asm_file, section.line.id)
+    return tuple(takewhile(_keeps_section_open, below))
+
+
+def _keeps_section_open(line: Line) -> bool:
+    return find_line_word(line.code).lower() not in _SECTION_ENDING_WORDS
 
 
 def _find_section_opener(asm_file: AsmFile, line_id: LineId) -> Line | None:

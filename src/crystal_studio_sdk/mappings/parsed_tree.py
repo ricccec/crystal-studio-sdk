@@ -39,6 +39,10 @@ class ParsedTree(Protocol):
 
     def has_file(self, path: TreePath) -> bool: ...
 
+    def read_content(self, path: TreePath) -> bytes | None:
+        """The bytes of the file, or None when there is none."""
+        ...
+
 
 class LoadedTree(ParsedTree):
     """One version of each file it has read, written or deleted."""
