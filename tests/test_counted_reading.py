@@ -52,15 +52,6 @@ TestFn = Callable[[], None]
 Result = TypeVar("Result")
 LineNumbers = list[int]
 
-_EXPECTED_FAILURES: dict[str, str] = {}
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
-
 
 def need(condition: bool, message: str) -> None:
     if not condition:
@@ -68,11 +59,11 @@ def need(condition: bool, message: str) -> None:
 
 
 def need_done(call: Callable[[], Result], action: str) -> Result:
-    """What `call` returns. A call that is refused, cannot read or is not implemented fails on
-    an assertion that names `action`."""
+    """What `call` returns. A call that is refused or cannot read fails on an assertion that
+    names `action`."""
     try:
         return call()
-    except (Unreadable, ValueError, NotImplementedError) as error:
+    except (Unreadable, ValueError) as error:
         raise AssertionError(f"{action}: raised {type(error).__name__}: {error}") from error
 
 
@@ -174,7 +165,6 @@ def need_rows(read: ReadList, numbers: LineNumbers) -> None:
 
 # ------------------------------------------------------------ mapped fields
 
-@expected_failure("a counted list does not name the fields it maps yet")
 def test_a_counted_list_maps_the_fields_of_every_row_shape() -> None:
     warps: frozenset[FieldName] = need_done(WARPS.list_mapped_fields, "listing the warp fields")
     need(warps == frozenset(named(y="", x="", warp_to="", target="")), f"mapped {sorted(warps)}")
@@ -189,7 +179,6 @@ def test_a_counted_list_maps_the_fields_of_every_row_shape() -> None:
 
 # ------------------------------------------------------------- which list
 
-@expected_failure("the list at each position after the label is not read yet")
 def test_the_list_at_each_ordinal_is_read_in_file_order() -> None:
     expected: tuple[tuple[CountedTable, LineNumbers], ...] = (
         (WARPS, [5, 6]), (COORDS, [10]), (SIGNS, [14]), (PEOPLE, [18]))
@@ -198,7 +187,6 @@ def test_the_list_at_each_ordinal_is_read_in_file_order() -> None:
         need_rows(read, numbers)
 
 
-@expected_failure("the rows of a counted list are not read with their values yet")
 def test_an_entry_holds_the_values_of_its_row_and_their_spans() -> None:
     read: ReadList = read_list(WARPS, HEADER, "\tdb 2", "\twarp_def  7,  46 , 3, MEADOW ; far",
                                DUMMY_WARP)
@@ -220,35 +208,31 @@ def test_an_entry_holds_the_values_of_its_row_and_their_spans() -> None:
 
 # -------------------------------------------------- before the first count
 
-@expected_failure("a filler on the label's line is not read over yet")
 def test_a_filler_on_the_label_line_is_no_count_line() -> None:
     read: ReadList = read_list(WARPS, "Grove_MapEventHeader: db 0, 0", "\tdb 1", WARP)
     need_rows(read, [3])
 
 
-@expected_failure("a filler on a line of its own is not read over yet")
 def test_a_filler_on_its_own_line_is_no_count_line() -> None:
     for filler in ("\tdb 0, 0", ".Filler: db 0, 0"):
         read: ReadList = read_list(WARPS, "Grove_MapEventHeader::", filler, "\tdb 1", WARP)
         need_rows(read, [4])
 
 
-@expected_failure("comments and labels before the first count line are not read over yet")
 def test_blank_lines_comments_and_labels_may_stand_before_the_first_count_line() -> None:
     read: ReadList = read_list(WARPS, "Grove_MapEventHeader::", "", "; warps", "\t; db 9",
                                ".Warps", ".Again:", "\tdb 0, 0", "\tdb 1", WARP)
     need_rows(read, [9])
 
 
-@expected_failure("an unknown line before the first count line is not refused yet")
 def test_another_line_before_the_first_count_line_is_unreadable() -> None:
     for other in ("\tdw 4", "\tdb 1, 2, 3", "\tDB 1", WARP):
         lines: tuple[str, ...] = (HEADER, other, *FOUR_LISTS[1:])
         for table in PRISM_EVENT_LISTS.values():
             need_unreadable(table, lines, f"{MAP_PATH}:2", other.strip())
+    need_unreadable(WARPS, (HEADER, "\tdw 4"), f"{MAP_PATH}:2", "dw 4")
 
 
-@expected_failure("an unknown line on the label's line is not refused yet")
 def test_another_line_on_the_label_line_is_unreadable() -> None:
     for other in ("dw 4", "db 2"):
         lines: tuple[str, ...] = (f"Grove_MapEventHeader:: {other}", *FOUR_LISTS[1:])
@@ -256,7 +240,6 @@ def test_another_line_on_the_label_line_is_unreadable() -> None:
             need_unreadable(table, lines, f"{MAP_PATH}:1", other)
 
 
-@expected_failure("a filler that is not declared is not refused yet")
 def test_a_filler_is_unreadable_when_none_is_declared() -> None:
     bare: CountedTable = replace(WARPS, filler=None)
     need_unreadable(bare, (HEADER, "\tdb 1", WARP), f"{MAP_PATH}:1", "db 0, 0")
@@ -266,21 +249,18 @@ def test_a_filler_is_unreadable_when_none_is_declared() -> None:
 
 # -------------------------------------------------------- where lists stand
 
-@expected_failure("lists under a second label are not read yet")
 def test_a_second_global_label_under_the_header_does_not_end_the_lists() -> None:
     read: ReadList = read_list(WARPS, "Grove_MapEventHeader::", "; the dark one", "",
                                "GroveDark_MapEventHeader:: db 0, 0", "", ".Warps", "\tdb 1", WARP)
     need_rows(read, [8])
 
 
-@expected_failure("lines above the label are not left out yet")
 def test_lists_above_the_label_are_not_read() -> None:
     read: ReadList = read_list(WARPS, "Meadow_MapEventHeader:: db 0, 0", "\tdb 1", DUMMY_WARP,
                                HEADER, "\tdb 1", WARP)
     need_rows(read, [6])
 
 
-@expected_failure("the end of the lists at a later label is not read yet")
 def test_a_later_global_label_ends_the_lists() -> None:
     lines: tuple[str, ...] = (HEADER, "\tdb 1", WARP, "Meadow_MapEventHeader:: db 0, 0", "\tdb 1",
                               DUMMY_WARP)
@@ -289,20 +269,21 @@ def test_a_later_global_label_ends_the_lists() -> None:
     need_unreadable(COORDS, lines, str(MAP_PATH))
     scripted: ReadList = read_list(PEOPLE, *FOUR_LISTS, "GroveScript:", "\topentext")
     need_rows(scripted, [18])
+    spaced: tuple[str, ...] = (*lines[:3], "", *lines[3:])
+    apart: ReadList = read_list(WARPS, *spaced)
+    need_rows(apart, [3])
+    need_unreadable(COORDS, spaced, str(MAP_PATH))
 
 
-@expected_failure("a label's own filler does not yet count as code before a later label")
 def test_a_label_after_a_filled_header_line_ends_the_lists() -> None:
     need_unreadable(WARPS, (HEADER, "GroveScript:", "\tdb 1", WARP), str(MAP_PATH))
 
 
-@expected_failure("a list label alone does not yet count as code before a later label")
 def test_a_label_after_a_list_label_ends_the_lists() -> None:
     need_unreadable(WARPS, ("Grove_MapEventHeader::", ".Warps", "GroveScript::", "\tdb 1", WARP),
                     str(MAP_PATH))
 
 
-@expected_failure("a count line behind a label is not read yet")
 def test_a_count_line_behind_a_label_opens_a_list() -> None:
     lines: tuple[str, ...] = (HEADER, ".Warps: db 1", WARP, ".CoordEvents:: db 1", TRIGGER)
     warps: ReadList = read_list(WARPS, *lines)
@@ -313,22 +294,19 @@ def test_a_count_line_behind_a_label_opens_a_list() -> None:
 
 # ------------------------------------------------------------------ the rows
 
-@expected_failure("labels, blank lines and comments inside a list are not skipped yet")
 def test_local_labels_blank_lines_and_comments_are_skipped() -> None:
     read: ReadList = read_list(WARPS, HEADER, "\tdb 2", "", "; a comment",
                                "\t; warp_def 9, 9, 9, GONE", ".Bare", ".XYTriggers:", "  .Object::",
-                               "\t.Signposts: ; named", WARP, "", DUMMY_WARP, ".CoordEvents",
-                               "\tdb 0")
+                               "\t.Signposts: ; named", WARP, "", DUMMY_WARP, ".Warps2",
+                               ".CoordEvents", "\tdb 0")
     need_rows(read, [10, 12])
 
 
-@expected_failure("a row behind a label is not read yet")
 def test_a_row_behind_a_local_label_is_an_entry() -> None:
     read: ReadList = read_list(WARPS, HEADER, "\tdb 1", ".first: warp_def 1, 2, 3, MEADOW")
     need_rows(read, [3])
 
 
-@expected_failure("an empty counted list is not read yet")
 def test_an_empty_list_has_no_entry() -> None:
     lines: tuple[str, ...] = (HEADER, ".Warps", "\tdb 0", "", ".CoordEvents", "\tdb 1", TRIGGER,
                               ".BGEvents", "\tdb 0", ".ObjectEvents", "\tdb 0")
@@ -337,7 +315,6 @@ def test_an_empty_list_has_no_entry() -> None:
         need(read.entries == [], f"list {table.ordinal} read lines {read.numbers()}")
 
 
-@expected_failure("a line that is no row of the list is not refused yet")
 def test_a_line_that_is_no_row_of_the_list_is_unreadable() -> None:
     others: tuple[str, ...] = (SIGN, "\tstray_macro 4", "\tIF DEF(DEBUG)", "\tDB 2", "\tdb 0, 0")
     for other in others:
@@ -345,21 +322,18 @@ def test_a_line_that_is_no_row_of_the_list_is_unreadable() -> None:
         need_unreadable(WARPS, lines, f"{MAP_PATH}:4", other.strip())
 
 
-@expected_failure("a list is not yet read beside an unknown line in a later one")
 def test_an_unknown_line_in_a_later_list_leaves_an_earlier_one_readable() -> None:
     read: ReadList = read_list(WARPS, HEADER, "\tdb 1", WARP, ".CoordEvents", "\tdb 1", TRIGGER,
                                "\tstray_macro 4")
     need_rows(read, [3])
 
 
-@expected_failure("a list is not yet read beside an unknown line in an earlier one")
 def test_an_unknown_line_in_an_earlier_list_leaves_a_later_one_readable() -> None:
     read: ReadList = read_list(COORDS, HEADER, "\tdb 1", WARP, "\tstray_macro 4", ".CoordEvents",
                                "\tdb 1", TRIGGER)
     need_rows(read, [7])
 
 
-@expected_failure("a row with a wrong number of arguments is not read as a problem yet")
 def test_a_wrong_argument_count_is_a_problem_entry_in_place() -> None:
     read: ReadList = read_list(WARPS, HEADER, "\tdb 3", WARP, "\twarp_def 1, 2", DUMMY_WARP)
     need(read.numbers() == [3, 4, 5], f"read lines {read.numbers()}")
@@ -371,20 +345,17 @@ def test_a_wrong_argument_count_is_a_problem_entry_in_place() -> None:
          f"a problem entry carries values {dict(broken.values)} and spans {dict(broken.spans)}")
 
 
-@expected_failure("rows are not read past a count that is too high")
 def test_a_count_above_the_number_of_rows_reads_the_rows() -> None:
     read: ReadList = read_list(WARPS, HEADER, "\tdb 3", WARP, DUMMY_WARP, ".CoordEvents", "\tdb 0")
     need_rows(read, [3, 4])
 
 
-@expected_failure("rows are not read past a count that is too low")
 def test_a_count_below_the_number_of_rows_reads_every_row() -> None:
     for count in ("1", "0", "NUM_WARPS"):
         read: ReadList = read_list(WARPS, HEADER, f"\tdb {count}", WARP, DUMMY_WARP)
         need_rows(read, [3, 4])
 
 
-@expected_failure("lines of a macro definition are not yet left out of counted lists")
 def test_count_lines_and_rows_inside_a_macro_are_not_read() -> None:
     lines: tuple[str, ...] = (
         HEADER, "MACRO helper", "\tdb 9", "\twarp_def 9, 9, 9, GONE", "ENDM",
@@ -399,14 +370,12 @@ def test_count_lines_and_rows_inside_a_macro_are_not_read() -> None:
 
 # ------------------------------------------------------- what cannot be read
 
-@expected_failure("a list past the last count line is not refused yet")
 def test_too_few_count_lines_are_unreadable() -> None:
     two_lists: tuple[str, ...] = (HEADER, "\tdb 1", WARP, ".CoordEvents", "\tdb 0")
     need_unreadable(PEOPLE, two_lists, str(MAP_PATH), "Grove_MapEventHeader", "2", "3")
     need_unreadable(SIGNS, (HEADER,), str(MAP_PATH), "Grove_MapEventHeader", "0", "2")
 
 
-@expected_failure("a map that lacks its last list does not yet read the others")
 def test_a_map_without_its_last_list_still_reads_the_others() -> None:
     for table, numbers in ((WARPS, [5, 6]), (COORDS, [10]), (SIGNS, [14])):
         read: ReadList = read_list(table, *THREE_LISTS)
@@ -414,17 +383,14 @@ def test_a_map_without_its_last_list_still_reads_the_others() -> None:
     need_unreadable(PEOPLE, THREE_LISTS, str(MAP_PATH))
 
 
-@expected_failure("a map with no event header is not refused yet")
 def test_a_missing_label_is_unreadable() -> None:
     need_unreadable(WARPS, ("\tdb 1", WARP), "Grove_MapEventHeader")
 
 
-@expected_failure("a doubled event header is not refused yet")
 def test_a_doubled_label_is_unreadable() -> None:
     need_unreadable(WARPS, (HEADER, "\tdb 0", HEADER, "\tdb 0"), "Grove_MapEventHeader")
 
 
-@expected_failure("a map with no file is not refused yet")
 def test_a_missing_file_is_unreadable() -> None:
     absent: MapLabel = MapLabel("Absent")
     need_unreadable(WARPS, FOUR_LISTS, "maps/Absent.asm", map=absent)
@@ -432,7 +398,6 @@ def test_a_missing_file_is_unreadable() -> None:
 
 # -------------------------------------------------------------- declaration
 
-@expected_failure("a count line without exactly one field is not refused yet")
 def test_a_count_line_must_have_exactly_one_field() -> None:
     for pattern in ("def_things", "db {first}, {second}"):
         count: MacroLine = MacroLine(pattern)
@@ -440,7 +405,6 @@ def test_a_count_line_must_have_exactly_one_field() -> None:
         need(isinstance(error, ValueError), f"a count line `{pattern}` raised {error!r}")
 
 
-@expected_failure("a counted list with no row shape is not refused yet")
 def test_a_counted_list_must_have_a_row_shape() -> None:
     error: BaseException | None = raised_by(lambda: replace(WARPS, rows=()))
     need(isinstance(error, ValueError), f"a list with no row shape raised {error!r}")
@@ -514,25 +478,21 @@ def need_every_row_read(event_list: EventList, maps: tuple[MapLabel, ...]) -> No
     print(f"       {event_list}: {total} entries over {len(maps)} maps")
 
 
-@expected_failure("the warp lists of the pinned tree are not read yet")
 def test_every_warp_of_prism_is_read() -> None:
     maps: tuple[MapLabel, ...] = list_prism_maps()
     need_every_row_read("warp", maps)
 
 
-@expected_failure("the coord lists of the pinned tree are not read yet")
 def test_every_coord_event_of_prism_is_read() -> None:
     maps: tuple[MapLabel, ...] = list_prism_maps()
     need_every_row_read("coord", maps)
 
 
-@expected_failure("the signpost lists of the pinned tree are not read yet")
 def test_every_signpost_of_prism_is_read() -> None:
     maps: tuple[MapLabel, ...] = list_prism_maps()
     need_every_row_read("bg", maps)
 
 
-@expected_failure("the object lists of the pinned tree are not read yet")
 def test_every_person_of_prism_is_read() -> None:
     maps: tuple[MapLabel, ...] = list_prism_maps()
     listed: tuple[MapLabel, ...] = tuple(map for map in maps if map != NO_OBJECT_LIST)
@@ -540,14 +500,12 @@ def test_every_person_of_prism_is_read() -> None:
     need_every_row_read("object", listed)
 
 
-@expected_failure("the pinned map with three lists is not refused its object list yet")
 def test_the_prism_map_without_an_object_list_is_unreadable_there() -> None:
     tree: LoadedTree = load_prism()
     error: BaseException | None = raised_by(lambda: PEOPLE.read_entries(tree, NO_OBJECT_LIST))
     need(isinstance(error, Unreadable), f"{NO_OBJECT_LIST} raised {error!r}, not Unreadable")
 
 
-@expected_failure("a pinned map with no file is not refused yet")
 def test_the_prism_map_without_a_file_is_unreadable() -> None:
     tree: LoadedTree = load_prism()
     for event_list, table in PRISM_EVENT_LISTS.items():
@@ -561,37 +519,23 @@ def collect_tests() -> list[tuple[str, TestFn]]:
     return [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
-    unexpected: int = 0
+def main() -> int:
+    failed: int = 0
     started: float = time.perf_counter()
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
-        except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
-            continue
         except Exception as exc:
-            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            unexpected += 1
+            detail: str = str(exc) or type(exc).__name__
+            print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
+            failed += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\nrun time {time.perf_counter() - started:.1f}s")
-    print(f"{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
-    return 1 if unexpected else 0
+    print(f"{'FAILURES: ' + str(failed) if failed else 'all ok'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     raise SystemExit(exit_code)

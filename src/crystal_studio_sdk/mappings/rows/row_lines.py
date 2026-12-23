@@ -9,8 +9,11 @@ from pret_toolkit.asmedit.linemodel.line import Line, LineId
 
 from ...contract.reads import Unreadable
 
+_LABEL_NAME: str = r"[A-Za-z_][A-Za-z0-9_#@$]*"
 #: The indent of a line and the label it may open with: `Label:`, `Label::` or `.local:`.
-_LEADING_LABEL: re.Pattern[str] = re.compile(r"\s*(?P<label>\.?[A-Za-z_][A-Za-z0-9_#@$]*::?\s+)?")
+_LEADING_LABEL: re.Pattern[str] = re.compile(rf"\s*(?P<label>\.?{_LABEL_NAME}::?\s+)?")
+#: A local label with nothing else: `.local`, `.local:` or `.local::`.
+_LOCAL_LABEL_ALONE: re.Pattern[str] = re.compile(rf"\s*\.{_LABEL_NAME}(::?)?\s*")
 
 
 def find_line_word(code: str) -> str:
@@ -35,6 +38,11 @@ def _match_leading_label(code: str) -> re.Match[str]:
 def holds_only_label(line: Line) -> bool:
     """Whether `line` defines a global label and has no other code."""
     return line.code.strip().rstrip(":") in line.defined_labels
+
+
+def holds_only_local_label(line: Line) -> bool:
+    """Whether the code of `line` is a local label and no more."""
+    return _LOCAL_LABEL_ALONE.fullmatch(line.code) is not None
 
 
 def find_label_id(asm_file: AsmFile, label: str) -> LineId:
