@@ -13,7 +13,6 @@ no pinned tree is written to.
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
     PYTHONDONTWRITEBYTECODE=1 python tests/test_counted_writing.py
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_counted_writing.py --runxfail
 """
 
 from __future__ import annotations
@@ -68,27 +67,17 @@ Result = TypeVar("Result")
 #: A call that asks a table for the patches of one edit of a list held in a tree.
 Edit = Callable[[LoadedTree], list[FilePatch]]
 
-_EXPECTED_FAILURES: dict[str, str] = {}
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
-
-
 def need(condition: bool, message: str) -> None:
     if not condition:
         raise AssertionError(message)
 
 
 def need_done(call: Callable[[], Result], action: str) -> Result:
-    """What `call` returns. A call that is refused, cannot read or is not implemented fails on
-    an assertion that names `action`."""
+    """What `call` returns. A call that is refused or cannot read fails on an assertion that
+    names `action`."""
     try:
         return call()
-    except (Unreadable, ValueError, NotImplementedError) as error:
+    except (Unreadable, ValueError) as error:
         raise AssertionError(f"{action}: raised {type(error).__name__}: {error}") from error
 
 
@@ -235,7 +224,6 @@ def patch_after_reading(tree: LoadedTree, patch: TextPatch) -> None:
 
 # ------------------------------------------------------- where a row is added
 
-@expected_failure("a new row follows the last row of its list, before what stands after it")
 def test_a_new_row_is_appended_after_the_last_row() -> None:
     before: tuple[str, ...] = (HEADER, ".Warps", "\tdb 2", WARP, DUMMY_WARP)
     after: tuple[str, ...] = ("; the triggers", "", ".CoordEvents", "\tdb 1", TRIGGER)
@@ -243,7 +231,6 @@ def test_a_new_row_is_appended_after_the_last_row() -> None:
     need_lines(found, HEADER, ".Warps", "\tdb 3", WARP, DUMMY_WARP, NEW_WARP, *after)
 
 
-@expected_failure("a new row goes into the list at the table's ordinal and moves only its count")
 def test_a_new_row_goes_into_the_list_at_each_ordinal() -> None:
     lists: tuple[str, ...] = (HEADER, "\tdb 1", WARP, "\tdb 1", TRIGGER, "\tdb 1", SIGN,
                               "\tdb 1", PERSON, "GroveScript:", "\topentext")
@@ -259,21 +246,18 @@ def test_a_new_row_goes_into_the_list_at_each_ordinal() -> None:
         need_lines(found, *wanted)
 
 
-@expected_failure("a row added to an empty list follows its count line")
 def test_an_empty_list_takes_its_row_after_the_count_line() -> None:
     rest: tuple[str, ...] = ("; none yet", "", ".CoordEvents", "\tdb 1", TRIGGER)
     found: list[str] = add_row(WARPS, NEW_WARP_VALUES, HEADER, "\tdb 0", *rest)
     need_lines(found, HEADER, "\tdb 1", NEW_WARP, *rest)
 
 
-@expected_failure("a row behind a local label is the row a new one follows")
 def test_a_new_row_follows_a_last_row_behind_a_label() -> None:
     labelled: str = ".last: warp_def 1, 2, 3, MEADOW"
     found: list[str] = add_row(WARPS, NEW_WARP_VALUES, HEADER, "\tdb 1", labelled, *TAIL)
     need_lines(found, HEADER, "\tdb 2", labelled, NEW_WARP, *TAIL)
 
 
-@expected_failure("the rows of a macro definition are neither counted nor followed")
 def test_a_row_is_added_past_no_line_of_a_macro() -> None:
     macro: tuple[str, ...] = ("MACRO helper", "\twarp_def 9, 9, 9, GONE", "ENDM")
     found: list[str] = add_row(WARPS, NEW_WARP_VALUES, HEADER, "\tdb 1", WARP, *macro, *TAIL)
@@ -282,13 +266,11 @@ def test_a_row_is_added_past_no_line_of_a_macro() -> None:
 
 # ----------------------------------------------------------- how it is written
 
-@expected_failure("an added row takes the table's row indent, not that of the count line")
 def test_a_labelled_empty_list_takes_its_row_at_the_row_indent() -> None:
     found: list[str] = add_row(WARPS, NEW_WARP_VALUES, HEADER, ".Warps: db 0", *TAIL)
     need_lines(found, HEADER, ".Warps: db 1", NEW_WARP, *TAIL)
 
 
-@expected_failure("an added row takes the declared row indent, whatever the lines around it have")
 def test_an_added_row_takes_a_declared_row_indent() -> None:
     spaced: CountedTable = replace(WARPS, row_indent="    ")
     added: str = "    warp_def 9, 8, 2, CAVE"
@@ -298,14 +280,12 @@ def test_an_added_row_takes_a_declared_row_indent() -> None:
     need_lines(labelled, HEADER, ".Warps: db 1", added)
 
 
-@expected_failure("a new row is written in the shape that takes its values")
 def test_a_new_row_is_written_in_the_shape_its_values_fit() -> None:
     values: dict[FieldName, SourceText] = named(y="7", x="3")
     found: list[str] = add_row(WARPS, values, HEADER, "\tdb 1", WARP)
     need_lines(found, HEADER, "\tdb 2", WARP, "\tdummy_warp 7, 3")
 
 
-@expected_failure("of the shapes that take the values, the first one declared is written")
 def test_the_first_shape_that_takes_the_values_is_written() -> None:
     first: MacroLine = MacroLine("near_warp {y}, {x}")
     second: MacroLine = MacroLine("far_warp {y}, {x}")
@@ -316,7 +296,6 @@ def test_the_first_shape_that_takes_the_values_is_written() -> None:
         need_lines(found, HEADER, "\tdb 1", f"\t{word} 7, 3")
 
 
-@expected_failure("an optional argument is written when given and left out when not")
 def test_an_optional_argument_is_written_only_when_given() -> None:
     values: dict[FieldName, SourceText] = named(scene="1", y="2", x="3", script="Go")
     found: list[str] = add_row(COORDS, values, HEADER, "\tdb 0", "\tdb 0")
@@ -326,14 +305,12 @@ def test_an_optional_argument_is_written_only_when_given() -> None:
     need_lines(longer, HEADER, "\tdb 0", "\tdb 1", "\txy_trigger 1, 2, 3, Go, EVENT_GO")
 
 
-@expected_failure("the values of a new row are written without the spaces around them")
 def test_a_new_row_is_written_from_padded_values_without_their_spaces() -> None:
     padded: dict[FieldName, SourceText] = named(y=" 9 ", x="8\t", warp_to=" 2", target="CAVE ")
     found: list[str] = add_row(WARPS, padded, HEADER, "\tdb 0")
     need_lines(found, HEADER, "\tdb 1", NEW_WARP)
 
 
-@expected_failure("an addition with a required value missing raises the macro line error")
 def test_a_missing_required_value_raises_the_macro_line_error() -> None:
     values: dict[FieldName, SourceText] = named(x="3", warp_to="1", target="CAVE")
     need_add_raises(MacroLineError, WARPS, values, (HEADER, "\tdb 1", WARP))
@@ -341,7 +318,6 @@ def test_a_missing_required_value_raises_the_macro_line_error() -> None:
 
 # -------------------------------------------------------------- the count line
 
-@expected_failure("the count goes up with an added row and down with a removed one")
 def test_the_count_goes_up_and_down_with_the_rows() -> None:
     added: list[str] = add_row(WARPS, NEW_WARP_VALUES, HEADER, "\tdb 2", WARP, DUMMY_WARP, *TAIL)
     need_lines(added, HEADER, "\tdb 3", WARP, DUMMY_WARP, NEW_WARP, *TAIL)
@@ -349,7 +325,6 @@ def test_the_count_goes_up_and_down_with_the_rows() -> None:
     need_lines(removed, HEADER, "\tdb 1", DUMMY_WARP, *TAIL)
 
 
-@expected_failure("a rewritten count line keeps its label, its spacing and its comment")
 def test_a_labelled_count_line_keeps_its_label_and_comment() -> None:
     count: str = ".Warps::  db   1 ; how many: 1"
     added: list[str] = add_row(WARPS, NEW_WARP_VALUES, HEADER, count, WARP)
@@ -358,7 +333,6 @@ def test_a_labelled_count_line_keeps_its_label_and_comment() -> None:
     need_lines(removed, HEADER, ".Warps::  db   0 ; how many: 1")
 
 
-@expected_failure("the count is written under whatever name and macro the count line declares")
 def test_the_count_is_written_in_the_declared_count_line() -> None:
     count: MacroLine = MacroLine("list_size {total}")
     table: CountedTable = replace(WARPS, count=count)
@@ -368,7 +342,6 @@ def test_the_count_is_written_in_the_declared_count_line() -> None:
     need_lines(removed, HEADER, "\tlist_size 0")
 
 
-@expected_failure("a wrong count becomes the number of rows when a row is added")
 def test_a_wrong_count_becomes_the_true_one_on_an_addition() -> None:
     for written in ("0", "1", "3", "7"):
         lines: tuple[str, ...] = (HEADER, f"\tdb {written}", WARP, DUMMY_WARP, *TAIL)
@@ -376,7 +349,6 @@ def test_a_wrong_count_becomes_the_true_one_on_an_addition() -> None:
         need_lines(found, HEADER, "\tdb 3", WARP, DUMMY_WARP, NEW_WARP, *TAIL)
 
 
-@expected_failure("a wrong count becomes the number of rows when a row is removed")
 def test_a_wrong_count_becomes_the_true_one_on_a_removal() -> None:
     for written in ("0", "1", "3", "7"):
         lines: tuple[str, ...] = (HEADER, f"\tdb {written}", WARP, DUMMY_WARP, *TAIL)
@@ -384,7 +356,6 @@ def test_a_wrong_count_becomes_the_true_one_on_a_removal() -> None:
         need_lines(found, HEADER, "\tdb 1", WARP, *TAIL)
 
 
-@expected_failure("a change leaves the count as it is written, wrong or no number")
 def test_a_change_leaves_the_count_as_written() -> None:
     for written in ("7", "0", "NUM_WARPS"):
         lines: tuple[str, ...] = (HEADER, f"\tdb {written}", WARP, DUMMY_WARP)
@@ -394,7 +365,6 @@ def test_a_change_leaves_the_count_as_written() -> None:
 
 # ---------------------------------------------------------------------- change
 
-@expected_failure("a change rewrites only the columns of the arguments that differ")
 def test_a_change_touches_only_the_arguments_that_differ() -> None:
     row: str = "\twarp_def  7,  46 , 3,MEADOW ; far"
     changed: dict[FieldName, SourceText] = named(y="7", x="12", warp_to="3", target="GLADE")
@@ -402,7 +372,6 @@ def test_a_change_touches_only_the_arguments_that_differ() -> None:
     need_lines(found, HEADER, "\tdb 2", DUMMY_WARP, "\twarp_def  7,  12 , 3,GLADE ; far", *TAIL)
 
 
-@expected_failure("a changed row keeps its label and its indent")
 def test_a_change_keeps_the_label_of_a_row() -> None:
     changed: dict[FieldName, SourceText] = named(x="12")
     found: list[str] = change_row(WARPS, 0, changed, HEADER, "\tdb 1",
@@ -410,14 +379,12 @@ def test_a_change_keeps_the_label_of_a_row() -> None:
     need_lines(found, HEADER, "\tdb 1", ".first:  warp_def 1, 12, 3, MEADOW")
 
 
-@expected_failure("a row given a warp and a target changes into the longer shape")
 def test_a_change_moves_a_row_to_the_shape_its_values_need() -> None:
     changed: dict[FieldName, SourceText] = named(warp_to="2", target="CAVE")
     found: list[str] = change_row(WARPS, 0, changed, HEADER, "\tdb 1", f"{DUMMY_WARP} ; hole")
     need_lines(found, HEADER, "\tdb 1", "\twarp_def 4, 5, 2, CAVE ; hole")
 
 
-@expected_failure("changing a row to the values it holds gives no patch")
 def test_the_same_values_give_no_patch() -> None:
     lines: tuple[str, ...] = (HEADER, "\tdb 7", "\twarp_def  1, 2 , 3, MEADOW", DUMMY_WARP)
     for index, values in ((0, named(y="1", x="2", warp_to="3", target="MEADOW")),
@@ -427,14 +394,12 @@ def test_the_same_values_give_no_patch() -> None:
         need(patches == [], f"changing entry {index} to {values} gives {patches}")
 
 
-@expected_failure("a changed value is written without the spaces around it")
 def test_a_change_writes_a_padded_value_without_its_spaces() -> None:
     padded: dict[FieldName, SourceText] = named(target="  GLADE ")
     found: list[str] = change_row(WARPS, 0, padded, HEADER, "\tdb 1", WARP)
     need_lines(found, HEADER, "\tdb 1", "\twarp_def 1, 2, 3, GLADE")
 
 
-@expected_failure("a line rewritten after it was read is patched as it is now")
 def test_a_change_patches_the_line_as_it_is_now() -> None:
     with load_map(HEADER, "\tdb 1", WARP) as tree:
         entry: MappedFields = WARPS.read_entries(tree, MAP)[0]
@@ -447,7 +412,6 @@ def test_a_change_patches_the_line_as_it_is_now() -> None:
     need_lines(found, HEADER, "\tdb 1", "\twarp_def 100, 2, 3, GLADE")
 
 
-@expected_failure("a line that no shape of the entry reads any more raises the macro line error")
 def test_a_change_of_a_line_turned_into_another_raises_the_macro_line_error() -> None:
     with load_map(HEADER, "\tdb 1", WARP) as tree:
         entry: MappedFields = WARPS.read_entries(tree, MAP)[0]
@@ -458,26 +422,22 @@ def test_a_change_of_a_line_turned_into_another_raises_the_macro_line_error() ->
     need_raised(error, MacroLineError, "changing a line turned into a dummy warp")
 
 
-@expected_failure("an addition with a key that is no field of a shape raises the macro line error")
 def test_an_unknown_key_in_an_addition_raises_the_macro_line_error() -> None:
     values: dict[FieldName, SourceText] = {**NEW_WARP_VALUES, **UNKNOWN_KEY}
     need_add_raises(MacroLineError, WARPS, values, (HEADER, "\tdb 1", WARP))
 
 
-@expected_failure("a change with a key that is no field of a shape raises the macro line error")
 def test_an_unknown_key_in_a_change_raises_the_macro_line_error() -> None:
     need_change_raises(MacroLineError, WARPS, 0, UNKNOWN_KEY, (HEADER, "\tdb 1", WARP))
 
 
 # --------------------------------------------------------------------- removal
 
-@expected_failure("removing the last row of a list leaves it with a count of zero")
 def test_removing_the_last_row_leaves_a_count_of_zero() -> None:
     found: list[str] = remove_row(WARPS, 0, HEADER, ".Warps", "\tdb 1", WARP, "", *TAIL)
     need_lines(found, HEADER, ".Warps", "\tdb 0", "", *TAIL)
 
 
-@expected_failure("a removal takes the row's line and leaves the comments and blanks around it")
 def test_a_comment_above_a_removed_row_stays() -> None:
     lines: tuple[str, ...] = (HEADER, "\tdb 3", WARP, "", "; the hole", f"{DUMMY_WARP} ; 2",
                               "; the far one", OTHER_WARP)
@@ -485,7 +445,6 @@ def test_a_comment_above_a_removed_row_stays() -> None:
     need_lines(found, HEADER, "\tdb 2", WARP, "", "; the hole", "; the far one", OTHER_WARP)
 
 
-@expected_failure("a row behind a label is not removed, which would remove the label")
 def test_a_row_behind_a_label_is_not_removed() -> None:
     lines: tuple[str, ...] = (HEADER, "\tdb 2", WARP, ".hole: dummy_warp 4, 5")
     need_removal_raises(MappingRefused, WARPS, 1, lines)
@@ -493,26 +452,22 @@ def test_a_row_behind_a_label_is_not_removed() -> None:
 
 # -------------------------------------------- beside what cannot be trusted
 
-@expected_failure("no row is added to a list while one of its rows cannot be read")
 def test_a_row_is_not_added_beside_a_problem_row() -> None:
     for rows in ((BROKEN_WARP, WARP), (WARP, BROKEN_WARP)):
         need_add_raises(MappingRefused, WARPS, NEW_WARP_VALUES, (HEADER, "\tdb 2", *rows),
                         str(MAP_PATH), "cannot be read")
 
 
-@expected_failure("no row is removed from a list while another of its rows cannot be read")
 def test_a_row_is_not_removed_beside_a_problem_row() -> None:
     lines: tuple[str, ...] = (HEADER, "\tdb 2", WARP, BROKEN_WARP)
     need_removal_raises(MappingRefused, WARPS, 0, lines, str(MAP_PATH), "cannot be read")
 
 
-@expected_failure("a row beside one that cannot be read is changed")
 def test_a_change_goes_through_beside_a_problem_row() -> None:
     found: list[str] = change_row(WARPS, 0, NEW_Y, HEADER, "\tdb 2", WARP, BROKEN_WARP)
     need_lines(found, HEADER, "\tdb 2", "\twarp_def 5, 2, 3, MEADOW", BROKEN_WARP)
 
 
-@expected_failure("a problem row or a count that is no number stops no edit of another list")
 def test_another_list_that_cannot_be_trusted_stops_no_edit() -> None:
     other: tuple[str, ...] = ("\tdb NUM_TRIGGERS", "\txy_trigger 0")
     added: list[str] = add_row(WARPS, NEW_WARP_VALUES, HEADER, "\tdb 1", WARP, *other)
@@ -521,14 +476,12 @@ def test_another_list_that_cannot_be_trusted_stops_no_edit() -> None:
     need_lines(removed, HEADER, "\tdb 0", *other)
 
 
-@expected_failure("a row that cannot be read is neither changed nor removed")
 def test_a_problem_entry_is_neither_changed_nor_removed() -> None:
     lines: tuple[str, ...] = (HEADER, "\tdb 2", WARP, BROKEN_WARP)
     need_change_raises(MappingRefused, WARPS, 1, NEW_Y, lines)
     need_removal_raises(MappingRefused, WARPS, 1, lines)
 
 
-@expected_failure("a row whose line is gone is neither changed nor removed")
 def test_a_gone_line_is_neither_changed_nor_removed() -> None:
     with load_map(HEADER, "\tdb 2", WARP, DUMMY_WARP) as tree:
         entry: MappedFields = WARPS.read_entries(tree, MAP)[1]
@@ -544,7 +497,6 @@ def test_a_gone_line_is_neither_changed_nor_removed() -> None:
 NOT_DECIMAL_COUNTS: tuple[str, ...] = ("NUM_WARPS", "$2", "1 + 1", "-1")
 
 
-@expected_failure("a row is not added under a count that is no decimal number")
 def test_an_addition_is_refused_under_a_count_that_is_no_number() -> None:
     for written in NOT_DECIMAL_COUNTS:
         lines: tuple[str, ...] = (HEADER, "", f".Warps: db {written}", WARP, DUMMY_WARP)
@@ -553,7 +505,6 @@ def test_an_addition_is_refused_under_a_count_that_is_no_number() -> None:
     need_add_raises(MappingRefused, WARPS, NEW_WARP_VALUES, empty, f"{MAP_PATH}:2", "NUM_WARPS")
 
 
-@expected_failure("a row is not removed under a count that is no decimal number")
 def test_a_removal_is_refused_under_a_count_that_is_no_number() -> None:
     for written in NOT_DECIMAL_COUNTS:
         lines: tuple[str, ...] = (HEADER, "", f"\tdb {written}", WARP, DUMMY_WARP)
@@ -562,7 +513,6 @@ def test_a_removal_is_refused_under_a_count_that_is_no_number() -> None:
 
 # ------------------------------------------------------- a list not there
 
-@expected_failure("a row is not added to a list the map does not have")
 def test_an_addition_to_a_list_that_is_not_there_is_unreadable() -> None:
     values: FieldValues = NEW_WARP_VALUES
     need_add_raises(Unreadable, SIGNS, values, (HEADER, "\tdb 1", WARP), str(MAP_PATH))
@@ -571,7 +521,6 @@ def test_an_addition_to_a_list_that_is_not_there_is_unreadable() -> None:
                     f"{MAP_PATH}:2")
 
 
-@expected_failure("a row of a list whose count line is gone is neither changed nor removed")
 def test_an_edit_of_a_list_that_is_no_longer_there_is_unreadable() -> None:
     with load_map(HEADER, "\tdb 1", WARP) as tree:
         entry: MappedFields = WARPS.read_entries(tree, MAP)[0]
@@ -668,22 +617,18 @@ def need_no_failure(event_list: EventList) -> None:
     need(not failures, f"{len(failures)} failures, the first: {failures[:3]}")
 
 
-@expected_failure("every warp of Prism is added again and removed without loss")
 def test_every_warp_of_prism_survives_the_round_trip() -> None:
     need_no_failure("warp")
 
 
-@expected_failure("every coord event of Prism is added again and removed without loss")
 def test_every_coord_event_of_prism_survives_the_round_trip() -> None:
     need_no_failure("coord")
 
 
-@expected_failure("every signpost of Prism is added again and removed without loss")
 def test_every_signpost_of_prism_survives_the_round_trip() -> None:
     need_no_failure("bg")
 
 
-@expected_failure("only the people of the four lists with a wrong count do not come back as they were")
 def test_only_the_lists_with_a_wrong_count_fail_the_round_trip() -> None:
     maps: tuple[MapLabel, ...] = list_prism_maps()
     listed: tuple[MapLabel, ...] = tuple(map for map in maps if map != NO_OBJECT_LIST)
@@ -714,7 +659,6 @@ def add_and_remove_person(map: MapLabel) -> list[RawLine]:
     return [RawLine(line) for line in text.split("\n")]
 
 
-@expected_failure("adding and removing a person corrects a wrong count and changes nothing else")
 def test_only_the_wrong_count_line_differs_after_adding_and_removing_a_person() -> None:
     for map, wrong in WRONG_OBJECT_COUNTS.items():
         disk: list[RawLine] = read_disk_lines(map)
@@ -736,37 +680,23 @@ def collect_tests() -> list[tuple[str, TestFn]]:
     return [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
-    unexpected: int = 0
+def main() -> int:
+    failed: int = 0
     started: float = time.perf_counter()
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
-        except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
-            continue
         except Exception as exc:
-            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            unexpected += 1
+            detail: str = str(exc) or type(exc).__name__
+            print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
+            failed += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\nrun time {time.perf_counter() - started:.1f}s")
-    print(f"{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
-    return 1 if unexpected else 0
+    print(f"{'FAILURES: ' + str(failed) if failed else 'all ok'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     raise SystemExit(exit_code)
