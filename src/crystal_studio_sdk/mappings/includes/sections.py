@@ -38,6 +38,14 @@ def find_enclosing_section(asm_file: AsmFile, line_id: LineId) -> SectionLine | 
     return _read_section_line(asm_file.path, opener)
 
 
+def find_named_section(asm_file: AsmFile, name: SectionName) -> SectionLine | None:
+    raise NotImplementedError
+
+
+def list_section_lines(asm_file: AsmFile, section: SectionLine) -> tuple[Line, ...]:
+    raise NotImplementedError
+
+
 def _find_section_opener(asm_file: AsmFile, line_id: LineId) -> Line | None:
     target: Line = asm_file.find_line(line_id)
     lines: tuple[Line, ...] = asm_file.get_lines(LineScope.OUTSIDE_MACROS)

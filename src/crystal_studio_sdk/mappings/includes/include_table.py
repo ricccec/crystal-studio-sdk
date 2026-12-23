@@ -7,7 +7,6 @@ from dataclasses import dataclass, replace
 from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.line import Line, LineId
-from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 
@@ -17,12 +16,10 @@ from ..mapping import (MAP_FIELD, EntityFieldMapping, FilePatch, MappedFields,
 from ..parsed_tree import DataPath, ParsedTree
 from ..rows.row_lines import (find_label_id, holds_only_label, list_lines_after,
                               opens_with_label)
-from .quoted import find_quoted_content
+from .incbins import read_included_path
 from .sections import SectionLine, find_enclosing_section
 
 _LABEL_PLACEHOLDER: str = "{label}"
-_PATH_FIELD: FieldName = FieldName("path")
-_INCBIN: MacroLine = MacroLine("INCBIN {path}")
 
 
 class _UnreadEntry(Exception):
@@ -110,6 +107,10 @@ class IncludeTable(EntityFieldMapping):
     def patch_to_remove(self, files: ParsedTree, entry: MappedFields) -> list[FilePatch]:
         raise NotImplementedError
 
+    def patch_to_rewrite_file(self, files: ParsedTree, entry: MappedFields,
+                              content: bytes) -> list[FilePatch]:
+        raise NotImplementedError
+
 
 def _find_included_line(asm_file: AsmFile, label_line: Line) -> Line:
     """The first line under `label_line` that is neither blank nor a label alone."""
@@ -122,11 +123,9 @@ def _find_included_line(asm_file: AsmFile, label_line: Line) -> Line:
 def _read_included_path(path: AsmPath, line: Line) -> SourceText:
     """The path `line` includes, without its quotes."""
     if not opens_with_label(line.code):
-        arguments: dict[FieldName, Span] | None = _INCBIN.read_args(path, line)
-        if arguments is not None:
-            quoted: Span | None = find_quoted_content(arguments[_PATH_FIELD])
-            if quoted is not None:
-                return quoted.text
+        written: SourceText | None = read_included_path(path, line)
+        if written is not None:
+            return written
     raise _UnreadEntry(line, f'not an `INCBIN "path"` line: {line.code.strip()}')
 
 
