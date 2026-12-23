@@ -63,6 +63,13 @@ def check_map_round_trip(mapping: EntityFieldMapping, files: LoadedTree,
     return _list_failures(mapping, files, maps, _find_loss_in_copy_and_remove)
 
 
+def check_change_round_trip(mapping: EntityFieldMapping, files: LoadedTree,
+                            maps: Iterable[MapLabel]) -> list[str]:
+    """One sentence per failure of an entry of `maps` to survive being changed and changed
+    back; empty when all do."""
+    raise NotImplementedError
+
+
 def _list_failures(mapping: EntityFieldMapping, files: LoadedTree, maps: Iterable[MapLabel],
                    find_loss: _LossFinder) -> list[str]:
     failures: list[str] = []

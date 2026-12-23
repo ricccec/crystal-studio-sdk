@@ -27,7 +27,6 @@ from ..mapping import FilePatch, MappedFields, MappingRefused
 from ..rows.row_edits import (
     build_file_patches,
     find_editable_line,
-    find_indent,
     patch_row_args,
     refuse_labelled_removal,
     strip_values,
@@ -46,6 +45,7 @@ class RowList:
     path: AsmPath
     head_line: Line
     entries: list[MappedFields]
+    new_row_indent: str
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ class RowEditor:
 
     def patch_to_add(self, values: FieldValues) -> list[FilePatch]:
         current: RowList = self.read_list()
-        row: RawLine = self._render_new_row(current.head_line, values)
+        row: RawLine = self._render_new_row(current.new_row_indent, values)
         new_values: dict[FieldName, SourceText] = strip_values(values)
         position: int = self._find_new_row_position(current, new_values)
         preceding: list[MappedFields] = current.entries[:position]
@@ -94,9 +94,8 @@ class RowEditor:
         head_patches: list[ReplaceColumns] = self._list_head_patches(list_values_after)
         return build_file_patches(entry.path, [removal, *head_patches])
 
-    def _render_new_row(self, head_line: Line, values: FieldValues) -> RawLine:
-        """The line of a new row, indented as the head is."""
-        indent: str = find_indent(head_line)
+    def _render_new_row(self, indent: str, values: FieldValues) -> RawLine:
+        """The line of a new row, behind `indent`."""
         variants: MacroVariants = MacroVariants(*self.rows)
         call: str = variants.render_line(values)
         return RawLine(indent + call)

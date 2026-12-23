@@ -18,6 +18,7 @@ from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldVal
 from ...contract.names import MapLabel
 from ..mapping import EntityFieldMapping, FilePatch, MappedFields
 from ..parsed_tree import ParsedTree
+from ..rows.row_edits import find_indent
 from ..rows.row_reader import RowReader, list_shape_fields
 from .head_edits import HeadEditor
 from .head_values import HeadValue
@@ -101,4 +102,5 @@ class Table(EntityFieldMapping):
         reader: RowReader = RowReader(asm_file.path, map, self.rows, self.allow,
                                       self.unreadable_rows)
         entries: list[MappedFields] = reader.read_block(block)
-        return RowList(asm_file.path, head_line, entries)
+        indent: str = find_indent(head_line)
+        return RowList(asm_file.path, head_line, entries, indent)
