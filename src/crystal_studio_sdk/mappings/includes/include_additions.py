@@ -14,11 +14,12 @@ from pret_toolkit.asmedit.linemodel.patches import InsertLinesAfter
 from ...contract.names import MapLabel
 from ..mapping import MAP_FIELD, FilePatch, MappingRefused, WriteFile
 from ..parsed_tree import DataPath, ParsedTree
-from ..rows.row_edits import find_indent, strip_values
+from ..rows.row_edits import find_indent, refuse_unknown_fields, strip_values
 from ..rows.row_lines import find_blank_line_above, find_line_word
 from .incbins import list_incbin_lines, list_naming_lines, list_stacked_labels
 from .new_labels import fill_map_template, refuse_taken_label, refuse_unwritable_label
-from .sections import SectionLine, SectionName, find_named_section, list_section_lines
+from .sections import (SectionLine, SectionName, find_last_code_line, find_named_section,
+                       list_section_lines)
 
 _WHOLE_NUMBER: re.Pattern[str] = re.compile(r"[0-9]+")
 _NEW_SECTION_TYPE: str = "ROMX"
@@ -48,22 +49,17 @@ class EntryAdder:
         source: DataPath = DataPath(fill_map_template(self.new_file, map))
         written: SourceText = SourceText(source + self.built_suffix)
         _refuse_included_file(asm_file, (written, source), map)
-        self._refuse_unknown_fields(stripped)
+        fields: tuple[FieldName, ...] = (MAP_FIELD, self.provides, self.section_field)
+        refuse_unknown_fields(stripped, fields, self.file)
         size: int = self._read_size(stripped)
         label: str = fill_map_template(self.label, map)
         refuse_taken_label(asm_file, label)
         entry_texts: tuple[RawLine, ...] = _build_entry_lines(asm_file, label, written)
         insertion: InsertLinesAfter = self._build_entry_insertion(asm_file, map, stripped,
-                                                            entry_texts)
+                                                                  entry_texts)
         file_patches: list[FilePatch] = _patch_new_file(files, source, size)
         table_patch: FilePatch = FilePatch(self.file, insertion)
         return [table_patch, *file_patches]
-
-    def _refuse_unknown_fields(self, values: FieldValues) -> None:
-        fields: tuple[FieldName, ...] = (MAP_FIELD, self.provides, self.section_field)
-        unknown: list[FieldName] = [name for name in values if name not in fields]
-        if unknown:
-            raise MappingRefused(f"{', '.join(unknown)}: no field of an entry of {self.file}")
 
     def _read_size(self, values: FieldValues) -> int:
         text: SourceText = values.get(self.provides, SourceText(""))
@@ -114,8 +110,7 @@ def _build_insertion_in_section(asm_file: AsmFile, section: SectionLine,
                                 entry_texts: tuple[RawLine, ...]) -> InsertLinesAfter:
     """After the section's last code, apart from the entry above when its entries are."""
     held: tuple[Line, ...] = list_section_lines(asm_file, section)
-    coded: list[Line] = [line for line in held if line.code.strip()]
-    last: Line = coded[-1] if coded else section.line
+    last: Line = find_last_code_line(asm_file, section)
     added: tuple[RawLine, ...] = entry_texts
     if _sets_entries_apart(asm_file, held):
         added = (_BLANK_LINE, *entry_texts)

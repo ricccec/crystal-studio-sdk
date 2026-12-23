@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath
@@ -46,6 +46,13 @@ def find_indent(line: Line) -> str:
 
 def strip_values(values: FieldValues) -> dict[FieldName, SourceText]:
     return {name: SourceText(value.strip()) for name, value in values.items()}
+
+
+def refuse_unknown_fields(values: FieldValues, fields: Collection[FieldName],
+                          path: AsmPath) -> None:
+    unknown: list[FieldName] = [name for name in values if name not in fields]
+    if unknown:
+        raise MappingRefused(f"{', '.join(unknown)}: no field of an entry of {path}")
 
 
 def build_file_patches(path: AsmPath, patches: Sequence[TextPatch]) -> list[FilePatch]:

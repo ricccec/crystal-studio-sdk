@@ -13,7 +13,7 @@ from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, SourceTe
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 
 from ..rows.row_lines import find_line_word, holds_only_label, opens_with_label
-from .quoted import find_quoted_content
+from .quoted import read_quoted_argument
 
 _INCBIN_WORD: str = "incbin"
 #: An `INCBIN` naming a file, whatever stands before the word or follows the path.
@@ -26,10 +26,7 @@ _INCBIN: MacroLine = MacroLine("INCBIN {path}")
 def read_included_path(path: AsmPath, line: Line) -> SourceText | None:
     """The path `line` includes, without its quotes, a label before the word read past;
     None when the rest of the line is not `INCBIN "path"`."""
-    arguments: dict[FieldName, Span] | None = _INCBIN.read_args(path, line)
-    if arguments is None:
-        return None
-    quoted: Span | None = find_quoted_content(arguments[_PATH_FIELD])
+    quoted: Span | None = read_quoted_argument(_INCBIN, path, line, _PATH_FIELD)
     return None if quoted is None else quoted.text
 
 

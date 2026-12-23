@@ -13,7 +13,7 @@ from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 
 from ..rows.row_lines import find_line_word, list_lines_after
-from .quoted import find_quoted_content
+from .quoted import read_quoted_argument
 
 _SECTION_WORD: str = "section"
 #: Past one of these, going up, which section is open is not read.
@@ -57,6 +57,13 @@ def list_section_lines(asm_file: AsmFile, section: SectionLine) -> tuple[Line, .
     return tuple(takewhile(_keeps_section_open, below))
 
 
+def find_last_code_line(asm_file: AsmFile, section: SectionLine) -> Line:
+    """The last line `section` holds that has code, its `SECTION` line when none does."""
+    held: tuple[Line, ...] = list_section_lines(asm_file, section)
+    coded: list[Line] = [line for line in held if line.code.strip()]
+    return coded[-1] if coded else section.line
+
+
 def _keeps_section_open(line: Line) -> bool:
     return find_line_word(line.code).lower() not in _SECTION_ENDING_WORDS
 
@@ -75,10 +82,7 @@ def _find_section_opener(asm_file: AsmFile, line_id: LineId) -> Line | None:
 
 
 def _read_section_line(path: AsmPath, line: Line) -> SectionLine | None:
-    arguments: dict[FieldName, Span] | None = _SECTION.read_args(path, line)
-    if arguments is None:
-        return None
-    name: Span | None = find_quoted_content(arguments[_NAME_FIELD])
+    name: Span | None = read_quoted_argument(_SECTION, path, line, _NAME_FIELD)
     if name is None:
         return None
     section_name: SectionName = SectionName(name.text)
