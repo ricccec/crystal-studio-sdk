@@ -12,7 +12,6 @@ removal. Patches are applied to the held versions only: no pinned tree is writte
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
     PYTHONDONTWRITEBYTECODE=1 python tests/test_file_set.py
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_file_set.py --runxfail   # markers ignored
 """
 
 from __future__ import annotations
@@ -69,15 +68,6 @@ PRISM_MAP_SCRIPTS: FileSet = _declarations.PRISM_MAP_SCRIPTS
 
 TestFn = Callable[[], None]
 Result = TypeVar("Result")
-
-_EXPECTED_FAILURES: dict[str, str] = {}
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
 
 
 def need(condition: bool, message: str) -> None:
@@ -397,21 +387,18 @@ def need_label_refused(label: MapLabel) -> None:
 
 # -------------------------------------------------------------- declarations
 
-@expected_failure("a file form that names no map is no file set")
 def test_a_file_form_without_the_label_is_rejected() -> None:
     error: BaseException | None = raised_by(
         lambda: FileSet("maps/script.asm", LISTING_PATH, TEMPLATE, SECTION_FIELD))
     need(isinstance(error, ValueError), f"raised {error!r}, not ValueError")
 
 
-@expected_failure("the section and the label cannot be one field")
 def test_a_section_field_named_as_the_label_is_rejected() -> None:
     error: BaseException | None = raised_by(
         lambda: FileSet(FILE_FORM, LISTING_PATH, TEMPLATE, MAP_FIELD))
     need(isinstance(error, ValueError), f"raised {error!r}, not ValueError")
 
 
-@expected_failure("a file set maps the label and the section")
 def test_the_mapped_fields_are_the_label_and_the_section() -> None:
     fields: frozenset[FieldName] = need_done(SCRIPTS.list_mapped_fields, "listing the fields")
     wanted: frozenset[FieldName] = frozenset({MAP_FIELD, SECTION_FIELD})
@@ -420,7 +407,6 @@ def test_the_mapped_fields_are_the_label_and_the_section() -> None:
 
 # ------------------------------------------------------------------- reading
 
-@expected_failure("a map's entry is the INCLUDE line of its file, in the list")
 def test_a_map_is_read_from_the_line_that_includes_its_file() -> None:
     with load_tree(LISTED_LINES) as tree:
         entry: MappedFields = read_entry(SCRIPTS, tree, GROVE)
@@ -446,7 +432,6 @@ def need_label_span(mapping: EntityFieldMapping, lines: tuple[str, ...], map: Ma
         need(found == wanted, f"the label's span is {found}, expected {wanted}")
 
 
-@expected_failure("the label's span covers the map's part of the path")
 def test_the_label_span_covers_the_maps_part_of_the_path() -> None:
     indented: str = "    " + GROVE_LINE
     lines: tuple[str, ...] = (SECTION_LINE, indented)
@@ -454,7 +439,6 @@ def test_the_label_span_covers_the_maps_part_of_the_path() -> None:
     need_label_span(SCRIPTS, lines, GROVE, start)
 
 
-@expected_failure("the label's span is past the text the file form writes before the map")
 def test_the_label_span_passes_the_same_word_earlier_in_the_path() -> None:
     included: str = 'INCLUDE "maps/Grid_Grid.asm"'
     lines: tuple[str, ...] = (SECTION_LINE, included)
@@ -463,7 +447,6 @@ def test_the_label_span_passes_the_same_word_earlier_in_the_path() -> None:
     need_label_span(PREFIXED_SCRIPTS, lines, GRID, start, files)
 
 
-@expected_failure("the section's span covers its name inside the quotes")
 def test_the_section_span_covers_the_name_on_the_section_line() -> None:
     with load_tree(LISTED_LINES) as tree:
         entry: MappedFields = read_entry(SCRIPTS, tree, GROVE)
@@ -477,13 +460,11 @@ def test_the_section_span_covers_the_name_on_the_section_line() -> None:
         need(found == wanted, f"the section's span is {found}, expected {wanted}")
 
 
-@expected_failure("an indented line with a comment is read")
 def test_an_indented_line_with_a_comment_is_read() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "\t" + GROVE_LINE + " ; shares text")
     need_section_read(lines, SECTION_NAME)
 
 
-@expected_failure("only the whole path of the map's file names it")
 def test_a_line_including_a_path_alike_is_not_the_maps() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, 'INCLUDE "more/maps/Grove.asm"',
                               'INCLUDE "maps/Grove.asm.bak"', 'INCLUDE "maps/GroveAnnex.asm"',
@@ -491,7 +472,6 @@ def test_a_line_including_a_path_alike_is_not_the_maps() -> None:
     need_section_read(lines, OTHER_SECTION_NAME)
 
 
-@expected_failure("a path in a comment names nothing")
 def test_a_path_in_a_comment_is_no_second_line() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "; " + GROVE_LINE,
                               COPSE_LINE + ' ; was INCLUDE "maps/Grove.asm"',
@@ -499,60 +479,50 @@ def test_a_path_in_a_comment_is_no_second_line() -> None:
     need_section_read(lines, OTHER_SECTION_NAME)
 
 
-@expected_failure("a line inside a macro definition is not the map's")
 def test_a_line_in_a_macro_definition_is_no_second_line() -> None:
     lines: tuple[str, ...] = ("MACRO grove", GROVE_LINE, "ENDM", SECTION_LINE, GROVE_LINE)
     need_section_read(lines, SECTION_NAME)
 
 
-@expected_failure("a SECTION inside a macro definition holds no line outside it")
 def test_a_section_in_a_macro_definition_is_passed_over() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "MACRO open", OTHER_SECTION_LINE, "ENDM",
                               GROVE_LINE)
     need_section_read(lines, SECTION_NAME)
 
 
-@expected_failure("a map that no line includes cannot be read")
 def test_a_map_no_line_includes_is_unreadable_naming_the_list_and_the_map() -> None:
     message: str = need_unreadable((SECTION_LINE, GLADE_LINE))
     need(LISTING_PATH in message and GROVE in message,
          f"the message names not both {LISTING_PATH} and {GROVE}: {message}")
 
 
-@expected_failure("a line inside a macro definition alone includes no map")
 def test_a_map_included_in_a_macro_definition_alone_is_unreadable() -> None:
     need_unreadable((SECTION_LINE, "MACRO grove", GROVE_LINE, "ENDM"))
 
 
-@expected_failure("a path in a comment alone includes no map")
 def test_a_map_named_in_a_comment_alone_is_unreadable() -> None:
     need_unreadable((SECTION_LINE, "; " + GROVE_LINE))
 
 
-@expected_failure("a line with a label before the INCLUDE is no entry")
 def test_a_map_included_behind_a_label_alone_is_unreadable() -> None:
     need_unreadable((SECTION_LINE, GLADE_LINE, LABELLED_GROVE_LINE))
 
 
-@expected_failure("a lowercase include is no entry")
 def test_a_map_included_in_lowercase_alone_is_unreadable() -> None:
     need_unreadable((SECTION_LINE, GLADE_LINE, LOWERCASE_GROVE_LINE))
 
 
-@expected_failure("a labelled line beside the entry leaves the reading as it is")
 def test_a_labelled_line_is_no_second_entry() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, LABELLED_GROVE_LINE, OTHER_SECTION_LINE, GROVE_LINE)
     need_section_read(lines, OTHER_SECTION_NAME)
 
 
-@expected_failure("a lowercase line beside the entry leaves the reading as it is")
 def test_a_lowercase_line_is_no_second_entry() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, LOWERCASE_GROVE_LINE, OTHER_SECTION_LINE,
                               GROVE_LINE)
     need_section_read(lines, OTHER_SECTION_NAME)
 
 
-@expected_failure("two lines that include one map's file are not one entry")
 def test_a_map_included_twice_is_unreadable_naming_both_places() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GROVE_LINE, GLADE_LINE, OTHER_SECTION_LINE,
                               GROVE_LINE)
@@ -561,46 +531,38 @@ def test_a_map_included_twice_is_unreadable_naming_both_places() -> None:
          f"the message does not name lines 2 and 5: {message}")
 
 
-@expected_failure("a map whose file is missing has a problem")
 def test_a_missing_map_file_is_a_problem() -> None:
     need_problem(LISTED_LINES, files=FILES_WITHOUT_GROVE)
 
 
-@expected_failure("a line that no SECTION holds has a problem")
 def test_a_line_above_every_section_is_a_problem() -> None:
     need_problem((GROVE_LINE, SECTION_LINE, GLADE_LINE))
 
 
-@expected_failure("a section ends at ENDSECTION")
 def test_a_line_below_endsection_is_a_problem() -> None:
     need_problem((SECTION_LINE, "ENDSECTION", GROVE_LINE), (GROVE_LINE, "ENDSECTION"))
 
 
-@expected_failure("which section is open past PUSHS is not read")
 def test_a_line_below_pushs_is_a_problem() -> None:
     need_problem((SECTION_LINE, "PUSHS", GROVE_LINE), (GROVE_LINE, "PUSHS"))
 
 
-@expected_failure("a SECTION line without a quoted name after the word is not read")
 def test_a_line_in_a_fragment_section_is_a_problem() -> None:
     fragment: str = f'SECTION FRAGMENT "{OTHER_SECTION_NAME}", ROMX'
     need_problem((SECTION_LINE, fragment, GROVE_LINE), (GROVE_LINE, fragment))
 
 
-@expected_failure("a SECTION inside a macro definition alone holds no line")
 def test_a_line_under_a_section_of_a_macro_definition_alone_is_a_problem() -> None:
     need_problem(("MACRO open", SECTION_LINE, "ENDM", GROVE_LINE))
 
 
 # ------------------------------------------------------------------- change
 
-@expected_failure("an entry's own values patch nothing")
 def test_the_current_values_patch_nothing() -> None:
     values: dict[FieldName, SourceText] = build_listed_values()
     need_change_patching_nothing(values)
 
 
-@expected_failure("values are compared without the spaces around them")
 def test_the_current_values_padded_patch_nothing() -> None:
     values: dict[FieldName, SourceText] = {
         MAP_FIELD: SourceText("  Grove "),
@@ -608,31 +570,26 @@ def test_the_current_values_padded_patch_nothing() -> None:
     need_change_patching_nothing(values)
 
 
-@expected_failure("renaming a map's file is not a field edit")
 def test_another_label_is_refused() -> None:
     changed: dict[FieldName, SourceText] = {MAP_FIELD: SourceText(HOLLOW)}
     need_change_refused(changed)
 
 
-@expected_failure("another label sent beside the unchanged section is refused")
 def test_another_label_beside_the_current_section_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_values(HOLLOW, OTHER_SECTION_NAME)
     need_change_refused(values)
 
 
-@expected_failure("moving a line to another section is not a field edit")
 def test_another_section_is_refused() -> None:
     changed: dict[FieldName, SourceText] = {SECTION_FIELD: SourceText(SECTION_NAME)}
     need_change_refused(changed)
 
 
-@expected_failure("another section sent beside the unchanged label is refused")
 def test_another_section_beside_the_current_label_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_values(section=SECTION_NAME)
     need_change_refused(values)
 
 
-@expected_failure("a key that is no field of the mapping is refused")
 def test_an_unknown_key_beside_the_current_values_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_listed_values()
     values[UNKNOWN_FIELD] = SourceText("green")
@@ -641,7 +598,6 @@ def test_an_unknown_key_beside_the_current_values_is_refused() -> None:
 
 # ------------------------------------------------- an entry that is not current
 
-@expected_failure("an entry read with a problem is not edited, though it reads now")
 def test_a_problem_entry_is_not_edited() -> None:
     with load_tree(LISTED_LINES, FILES_WITHOUT_GROVE) as tree:
         entry: MappedFields = read_entry(SCRIPTS, tree, GROVE)
@@ -649,7 +605,6 @@ def test_a_problem_entry_is_not_edited() -> None:
         need_every_edit_refused(tree, entry)
 
 
-@expected_failure("an entry whose line is gone is not edited, though its file is included")
 def test_an_entry_whose_line_is_gone_is_not_edited() -> None:
     with load_tree(LISTED_LINES) as tree:
         entry: MappedFields = read_entry(SCRIPTS, tree, GROVE)
@@ -663,7 +618,6 @@ def test_an_entry_whose_line_is_gone_is_not_edited() -> None:
         need_every_edit_refused(tree, entry)
 
 
-@expected_failure("a line that includes another file now is not edited")
 def test_an_entry_whose_line_includes_another_file_is_not_edited() -> None:
     with load_tree(LISTED_LINES) as tree:
         entry: MappedFields = read_entry(SCRIPTS, tree, GROVE)
@@ -678,7 +632,20 @@ def test_an_entry_whose_line_includes_another_file_is_not_edited() -> None:
         need_every_edit_refused(tree, entry)
 
 
-@expected_failure("an entry that now reads with a problem is not edited")
+def test_an_entry_whose_line_is_no_plain_include_now_is_not_edited() -> None:
+    with load_tree(LISTED_LINES) as tree:
+        entry: MappedFields = read_entry(SCRIPTS, tree, GROVE)
+        include_id: LineId = find_id(tree, GROVE_NUMBER)
+        other_line: SourceText = SourceText(LOWERCASE_GROVE_LINE)
+        rewriting: ReplaceColumns = ReplaceColumns(include_id, 0, len(GROVE_LINE), other_line)
+        patch_listing(tree, rewriting)
+        last_id: LineId = find_id(tree, len(LISTED_LINES))
+        added: RawLine = RawLine(GROVE_LINE)
+        insertion: InsertLinesAfter = InsertLinesAfter(last_id, (added,))
+        patch_listing(tree, insertion)
+        need_every_edit_refused(tree, entry)
+
+
 def test_an_entry_whose_file_is_gone_now_is_not_edited() -> None:
     with load_tree(LISTED_LINES) as tree:
         entry: MappedFields = read_entry(SCRIPTS, tree, GROVE)
@@ -686,7 +653,6 @@ def test_an_entry_whose_file_is_gone_now_is_not_edited() -> None:
         need_every_edit_refused(tree, entry)
 
 
-@expected_failure("an entry that two lines include now cannot be read, and is not edited")
 def test_an_entry_included_twice_now_is_not_edited() -> None:
     with load_tree(LISTED_LINES) as tree:
         entry: MappedFields = read_entry(SCRIPTS, tree, GROVE)
@@ -707,20 +673,17 @@ def test_an_entry_included_twice_now_is_not_edited() -> None:
 
 # ------------------------------------------------------------------- removal
 
-@expected_failure("a removal takes the INCLUDE line and the map's file")
 def test_a_removal_takes_the_line_and_the_file() -> None:
     wanted: tuple[str, ...] = (*LISTED_LINES[:6], COPSE_LINE)
     need_removal(LISTED_LINES, wanted)
 
 
-@expected_failure("a removal takes its own line, comment included, and nothing else")
 def test_a_removal_takes_a_line_with_its_comment() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "; Grove", "\t" + GROVE_LINE + " ; old", GLADE_LINE)
     wanted: tuple[str, ...] = (SECTION_LINE, "; Grove", GLADE_LINE)
     need_removal(lines, wanted)
 
 
-@expected_failure("a section that a removal empties stays, with the blank lines around")
 def test_a_removal_keeps_the_section_it_empties() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LINE, "", OTHER_SECTION_LINE, "", GROVE_LINE,
                               "", THIRD_SECTION_LINE, COPSE_LINE)
@@ -728,22 +691,18 @@ def test_a_removal_keeps_the_section_it_empties() -> None:
     need_removal(lines, wanted)
 
 
-@expected_failure("a file that a lowercase include names is not deleted")
 def test_a_removal_beside_a_lowercase_include_is_refused() -> None:
     need_removal_refused_for((LOWERCASE_GROVE_LINE,), LOWERCASE_GROVE_LINE)
 
 
-@expected_failure("a file that a labelled INCLUDE names is not deleted")
 def test_a_removal_beside_a_labelled_include_is_refused() -> None:
     need_removal_refused_for((LABELLED_GROVE_LINE,), LABELLED_GROVE_LINE)
 
 
-@expected_failure("a file that a macro definition includes is not deleted")
 def test_a_removal_beside_an_include_in_a_macro_definition_is_refused() -> None:
     need_removal_refused_for(MACRO_GROVE_LINES, MACRO_GROVE_LINE)
 
 
-@expected_failure("a path in a comment does not stand in the way of a removal")
 def test_a_removal_is_made_beside_a_comment_naming_the_file() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "; " + GROVE_LINE, GROVE_LINE,
                               GLADE_LINE + " ; after maps/Grove.asm")
@@ -753,57 +712,48 @@ def test_a_removal_is_made_beside_a_comment_naming_the_file() -> None:
 
 # ------------------------------------------------------------------ addition
 
-@expected_failure("an addition goes into the first section, when that one is asked for")
 def test_an_addition_goes_into_the_first_section() -> None:
     wanted: tuple[str, ...] = (*SECTIONED_LINES[:3], GROVE_LINE, *SECTIONED_LINES[3:])
     need_addition(SECTIONED_LINES, wanted, SECTION_NAME)
 
 
-@expected_failure("an addition goes into a middle section, when that one is asked for")
 def test_an_addition_goes_into_a_middle_section() -> None:
     wanted: tuple[str, ...] = (*SECTIONED_LINES[:8], GROVE_LINE, *SECTIONED_LINES[8:])
     need_addition(SECTIONED_LINES, wanted, OTHER_SECTION_NAME)
 
 
-@expected_failure("an addition goes into the last section, when that one is asked for")
 def test_an_addition_goes_into_the_last_section() -> None:
     wanted: tuple[str, ...] = (*SECTIONED_LINES, GROVE_LINE)
     need_addition(SECTIONED_LINES, wanted, THIRD_SECTION_NAME)
 
 
-@expected_failure("an addition to an empty section goes right below its SECTION line")
 def test_an_addition_to_an_empty_section_goes_below_its_section_line() -> None:
     wanted: tuple[str, ...] = (*EMPTY_SECTION_LINES[:6], GROVE_LINE, *EMPTY_SECTION_LINES[6:])
     need_addition(EMPTY_SECTION_LINES, wanted, OTHER_SECTION_NAME)
 
 
-@expected_failure("an addition goes above the comments that close the list")
 def test_an_addition_goes_above_trailing_comments() -> None:
     wanted: tuple[str, ...] = (*BANNER_LINES[:2], GROVE_LINE, *BANNER_LINES[2:])
     need_addition(BANNER_LINES, wanted)
 
 
-@expected_failure("an addition stays in its section, above ENDSECTION")
 def test_an_addition_goes_above_endsection() -> None:
     wanted: tuple[str, ...] = (*ENDED_LINES[:2], GROVE_LINE, *ENDED_LINES[2:])
     need_addition(ENDED_LINES, wanted)
 
 
-@expected_failure("a lowercase endsection ends a section too")
 def test_an_addition_goes_above_a_lowercase_endsection() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LINE, "", "endsection")
     wanted: tuple[str, ...] = (*lines[:2], GROVE_LINE, *lines[2:])
     need_addition(lines, wanted)
 
 
-@expected_failure("an addition stays in its section, above PUSHS")
 def test_an_addition_goes_above_pushs() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LINE, "PUSHS", "POPS")
     wanted: tuple[str, ...] = (*lines[:2], GROVE_LINE, *lines[2:])
     need_addition(lines, wanted)
 
 
-@expected_failure("an addition goes below the section's last code, whatever that line is")
 def test_an_addition_goes_below_code_that_includes_nothing() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LINE, "Spare:: ds 2 ; kept", "",
                               OTHER_SECTION_LINE, COPSE_LINE)
@@ -811,7 +761,6 @@ def test_an_addition_goes_below_code_that_includes_nothing() -> None:
     need_addition(lines, wanted)
 
 
-@expected_failure("the new line has the indent of the list's last INCLUDE")
 def test_an_addition_takes_the_indent_of_the_last_include() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "\t" + GLADE_LINE, OTHER_SECTION_LINE,
                               "    " + COPSE_LINE, "; end")
@@ -819,22 +768,18 @@ def test_an_addition_takes_the_indent_of_the_last_include() -> None:
     need_addition(lines, wanted)
 
 
-@expected_failure("a lowercase include below gives no indent")
 def test_the_indent_is_not_a_lowercase_includes() -> None:
     need_indent_of_plain_line(('    include "maps/Copse.asm"',))
 
 
-@expected_failure("a labelled INCLUDE below gives no indent")
 def test_the_indent_is_not_a_labelled_includes() -> None:
     need_indent_of_plain_line(('Spare: INCLUDE "maps/Copse.asm"',))
 
 
-@expected_failure("an INCLUDE in a macro definition below gives no indent")
 def test_the_indent_is_not_an_include_of_a_macro_definition() -> None:
     need_indent_of_plain_line(("MACRO copse", "        " + COPSE_LINE, "ENDM"))
 
 
-@expected_failure("a section name is used without the spaces around it")
 def test_a_padded_section_is_found() -> None:
     values: dict[FieldName, SourceText] = build_values()
     values[SECTION_FIELD] = SourceText(f"  {OTHER_SECTION_NAME} ")
@@ -842,7 +787,6 @@ def test_a_padded_section_is_found() -> None:
     need_addition(SECTIONED_LINES, wanted, values=values)
 
 
-@expected_failure("an addition goes into the first readable section of the name")
 def test_an_addition_goes_into_the_first_readable_section_of_its_name() -> None:
     unread: str = f'SECTION FRAGMENT "{SECTION_NAME}", ROMX'
     lines: tuple[str, ...] = (unread, COPSE_LINE, SECTION_LINE, GLADE_LINE, SECTION_LINE,
@@ -851,7 +795,6 @@ def test_an_addition_goes_into_the_first_readable_section_of_its_name() -> None:
     need_addition(lines, wanted)
 
 
-@expected_failure("an added map reads without a problem, in the section asked for")
 def test_an_added_map_reads_without_a_problem() -> None:
     values: dict[FieldName, SourceText] = build_values(section=OTHER_SECTION_NAME)
     with load_tree(SECTIONED_LINES, FILES_WITHOUT_GROVE) as tree:
@@ -861,7 +804,6 @@ def test_an_added_map_reads_without_a_problem() -> None:
         need(entry.values == values, f"the added entry reads as {dict(entry.values)}")
 
 
-@expected_failure("a label is compared without the spaces around it")
 def test_a_padded_label_is_added_as_the_map() -> None:
     values: dict[FieldName, SourceText] = build_values()
     values[MAP_FIELD] = SourceText("  Grove  ")
@@ -869,7 +811,6 @@ def test_a_padded_label_is_added_as_the_map() -> None:
     need_addition(SECTIONED_LINES, wanted, values=values)
 
 
-@expected_failure("a path in a comment does not stand in the way of an addition")
 def test_an_addition_is_made_beside_a_comment_naming_the_file() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "; " + GROVE_LINE,
                               GLADE_LINE + " ; after maps/Grove.asm")
@@ -877,86 +818,72 @@ def test_an_addition_is_made_beside_a_comment_naming_the_file() -> None:
     need_addition(lines, wanted)
 
 
-@expected_failure("adding to the first section and removing leaves every file as it was")
 def test_an_addition_to_the_first_section_is_undone_by_removal() -> None:
     need_addition_then_removal_changes_nothing(SECTIONED_LINES)
 
 
-@expected_failure("adding to the last section and removing leaves every file as it was")
 def test_an_addition_to_the_last_section_is_undone_by_removal() -> None:
     need_addition_then_removal_changes_nothing(SECTIONED_LINES, THIRD_SECTION_NAME)
 
 
-@expected_failure("adding to an empty section and removing leaves every file as it was")
 def test_an_addition_to_an_empty_section_is_undone_by_removal() -> None:
     need_addition_then_removal_changes_nothing(EMPTY_SECTION_LINES, OTHER_SECTION_NAME)
 
 
-@expected_failure("adding above closing comments and removing leaves every file as it was")
 def test_an_addition_above_comments_is_undone_by_removal() -> None:
     need_addition_then_removal_changes_nothing(BANNER_LINES)
 
 
 # ----------------------------------------------------------- refused additions
 
-@expected_failure("a map is not added without its label")
 def test_an_addition_without_a_label_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_values()
     del values[MAP_FIELD]
     need_addition_refused(values)
 
 
-@expected_failure("a map is not added under another label")
 def test_an_addition_with_another_label_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_values()
     values[MAP_FIELD] = SourceText(HOLLOW)
     need_addition_refused(values)
 
 
-@expected_failure("a label holding a path is refused")
 def test_an_addition_of_a_path_as_label_is_refused() -> None:
     label: MapLabel = MapLabel("../x")
     need_label_refused(label)
 
 
-@expected_failure("a label of two words is refused")
 def test_an_addition_of_two_words_as_label_is_refused() -> None:
     label: MapLabel = MapLabel("My Map")
     need_label_refused(label)
 
 
-@expected_failure("a label opening with a digit is refused")
 def test_an_addition_of_a_label_opening_with_a_digit_is_refused() -> None:
     label: MapLabel = MapLabel("9Grid")
     need_label_refused(label)
 
 
-@expected_failure("a label of letters outside ASCII is refused")
 def test_an_addition_of_a_label_outside_ascii_is_refused() -> None:
     label: MapLabel = MapLabel("Caf\u00e9")
     need_label_refused(label)
 
 
-@expected_failure("a key that is no field of the mapping is refused")
 def test_an_addition_with_an_unknown_key_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_values()
     values[UNKNOWN_FIELD] = SourceText("green")
     need_addition_refused(values)
 
 
-@expected_failure("a map is not added without a section")
 def test_an_addition_without_a_section_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_values(section=None)
     need_addition_refused(values)
 
 
-@expected_failure("no section is made for an addition")
 def test_an_addition_to_an_unknown_section_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_values(section=ABSENT_SECTION_NAME)
     need_addition_refused(values)
 
 
-@expected_failure("a SECTION inside a macro definition is no section of the list")
 def test_an_addition_to_a_section_inside_a_macro_definition_is_refused() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LINE, "MACRO open", OTHER_SECTION_LINE,
                               "ENDM")
@@ -964,13 +891,11 @@ def test_an_addition_to_a_section_inside_a_macro_definition_is_refused() -> None
     need_addition_refused(values, lines=lines)
 
 
-@expected_failure("a file that is there is not overwritten")
 def test_an_addition_over_an_existing_file_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_values()
     need_addition_refused(values, files=FILES)
 
 
-@expected_failure("a file that a line includes is not included twice")
 def test_an_addition_of_an_included_file_is_refused() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LINE, OTHER_SECTION_LINE,
                               "\t" + GROVE_LINE + " ; to be written")
@@ -981,22 +906,18 @@ def test_an_addition_of_an_included_file_is_refused() -> None:
         need_line_named(refusal, len(lines))
 
 
-@expected_failure("a file that a lowercase include names is not included again")
 def test_an_addition_beside_a_lowercase_include_is_refused() -> None:
     need_addition_refused_for((LOWERCASE_GROVE_LINE,), LOWERCASE_GROVE_LINE)
 
 
-@expected_failure("a file that a labelled INCLUDE names is not included again")
 def test_an_addition_beside_a_labelled_include_is_refused() -> None:
     need_addition_refused_for((LABELLED_GROVE_LINE,), LABELLED_GROVE_LINE)
 
 
-@expected_failure("a file that a macro definition includes is not included again")
 def test_an_addition_beside_an_include_in_a_macro_definition_is_refused() -> None:
     need_addition_refused_for(MACRO_GROVE_LINES, MACRO_GROVE_LINE)
 
 
-@expected_failure("a SECTION line that cannot be read is no section of the list")
 def test_an_addition_to_a_section_whose_line_is_not_read_is_refused() -> None:
     unread: str = f'SECTION FRAGMENT "{OTHER_SECTION_NAME}", ROMX'
     lines: tuple[str, ...] = (SECTION_LINE, GLADE_LINE, unread, COPSE_LINE)
@@ -1004,7 +925,6 @@ def test_an_addition_to_a_section_whose_line_is_not_read_is_refused() -> None:
     need_addition_refused(values, lines=lines)
 
 
-@expected_failure("a list with no INCLUDE gives a new line no indent")
 def test_an_addition_to_a_list_without_an_include_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_values()
     need_addition_refused(values, lines=(SECTION_LINE, "; " + GLADE_LINE))
@@ -1113,32 +1033,26 @@ def need_every_map_round_trip(pinned: PinnedScripts) -> None:
                          f"such as {failures[:_SAMPLE_SIZE]}")
 
 
-@expected_failure("every map of pokecrystal is read with its section")
 def test_every_map_of_pokecrystal_is_read_with_its_section() -> None:
     need_every_map_read(VANILLA)
 
 
-@expected_failure("every map of polishedcrystal is read with its section")
 def test_every_map_of_polishedcrystal_is_read_with_its_section() -> None:
     need_every_map_read(POLISHED)
 
 
-@expected_failure("every map of Prism is read with its section")
 def test_every_map_of_prism_is_read_with_its_section() -> None:
     need_every_map_read(PRISM)
 
 
-@expected_failure("every map of pokecrystal is added again and removed without loss")
 def test_every_map_of_pokecrystal_survives_addition_and_removal() -> None:
     need_every_map_round_trip(VANILLA)
 
 
-@expected_failure("every map of polishedcrystal is added again and removed without loss")
 def test_every_map_of_polishedcrystal_survives_addition_and_removal() -> None:
     need_every_map_round_trip(POLISHED)
 
 
-@expected_failure("every map of Prism is added again and removed without loss")
 def test_every_map_of_prism_survives_addition_and_removal() -> None:
     need_every_map_round_trip(PRISM)
 
@@ -1151,37 +1065,23 @@ def collect_tests() -> list[tuple[str, TestFn]]:
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
-    unexpected: int = 0
+def main() -> int:
+    failed: int = 0
     started: float = time.perf_counter()
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
-        except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
-            continue
         except Exception as exc:
-            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            unexpected += 1
+            detail: str = str(exc) or type(exc).__name__
+            print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
+            failed += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\nrun time {time.perf_counter() - started:.1f}s")
-    print(f"{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
-    return 1 if unexpected else 0
+    print(f"{'FAILURES: ' + str(failed) if failed else 'all ok'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     sys.exit(exit_code)

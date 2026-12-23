@@ -16,7 +16,7 @@ from ..mapping import MAP_FIELD, FilePatch, MappingRefused, WriteFile
 from ..parsed_tree import DataPath, ParsedTree
 from ..rows.row_edits import find_indent, refuse_unknown_fields, strip_values
 from ..rows.row_lines import find_blank_line_above, find_line_word
-from .incbins import list_incbin_lines, list_naming_lines, list_stacked_labels
+from .incbins import list_incbin_lines, list_naming_incbins, list_stacked_labels
 from .new_labels import fill_map_template, refuse_taken_label, refuse_unwritable_label
 from .sections import (SectionLine, SectionName, find_last_code_line, find_named_section,
                        list_section_lines)
@@ -89,7 +89,7 @@ class EntryAdder:
 
 def _refuse_included_file(asm_file: AsmFile, paths: tuple[SourceText, DataPath],
                           map: MapLabel) -> None:
-    naming: list[Line] = list_naming_lines(asm_file, paths)
+    naming: list[Line] = list_naming_incbins(asm_file, paths)
     if naming:
         raise MappingRefused(f"{asm_file.path}:{naming[0].number}: this line already includes "
                              f"the file a new map {map} would get")

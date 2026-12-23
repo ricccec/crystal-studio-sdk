@@ -21,7 +21,7 @@ from .incbins import read_included_path
 from .include_additions import EntryAdder
 from .include_edits import (CurrentEntry, patch_entry_change, patch_entry_removal,
                             patch_file_rewrite)
-from .new_labels import LABEL_PLACEHOLDER, fill_map_template
+from .new_labels import LABEL_PLACEHOLDER, build_map_name_span, fill_map_template
 from .sections import SectionLine, find_enclosing_section
 
 
@@ -69,7 +69,8 @@ class IncludeTable(EntityFieldMapping):
             problem: MappedFields = build_problem_entry(map, path, unread.line, unread.reason)
             unread_entry: MappedFields = replace(problem, line=label_id)
             return [unread_entry]
-        map_span: Span = self._build_map_name_span(path, label_line, label, map)
+        label_start: int = label_line.code.index(label)
+        map_span: Span = build_map_name_span(path, label_id, self.label, label_start, map)
         size_text: SourceText = SourceText(str(size))
         values: dict[FieldName, SourceText] = {MAP_FIELD: map_span.text,
                                                self.provides: size_text,
@@ -95,13 +96,6 @@ class IncludeTable(EntityFieldMapping):
     def _name_source_file(self, written: SourceText) -> DataPath:
         """The file that the included path `written` is built from."""
         return DataPath(written.removesuffix(self.built_suffix))
-
-    def _build_map_name_span(self, path: AsmPath, label_line: Line, label: str,
-                             map: MapLabel) -> Span:
-        """The span of the map's name within `label`."""
-        start: int = label_line.code.index(label) + self.label.index(LABEL_PLACEHOLDER)
-        name_text: SourceText = SourceText(map)
-        return Span(path, label_line.id, start, start + len(map), name_text)
 
     def patch_to_add(self, files: ParsedTree, map: MapLabel,
                      values: FieldValues) -> list[FilePatch]:

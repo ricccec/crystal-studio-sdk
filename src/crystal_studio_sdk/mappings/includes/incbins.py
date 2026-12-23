@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Collection, Sequence
 
 from pret_toolkit.asmedit.linemodel.asm_file import AsmFile, LineScope
@@ -13,12 +12,9 @@ from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, SourceTe
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 
 from ..rows.row_lines import find_line_word, holds_only_label, opens_with_label
-from .quoted import read_quoted_argument
+from .quoted import list_naming_lines, read_quoted_argument
 
 _INCBIN_WORD: str = "incbin"
-#: An `INCBIN` naming a file, whatever stands before the word or follows the path.
-_NAMING_INCBIN: re.Pattern[str] = re.compile(rf'\b{_INCBIN_WORD}\s*"(?P<path>[^"]*)"',
-                                             re.IGNORECASE)
 _PATH_FIELD: FieldName = FieldName("path")
 _INCBIN: MacroLine = MacroLine("INCBIN {path}")
 
@@ -30,15 +26,9 @@ def read_included_path(path: AsmPath, line: Line) -> SourceText | None:
     return None if quoted is None else quoted.text
 
 
-def list_naming_lines(asm_file: AsmFile, paths: Collection[str]) -> list[Line]:
-    """The lines that include one of `paths`, in whole or in part, those of macro definitions
-    among them."""
-    naming: list[Line] = []
-    for line in asm_file.lines:
-        found: re.Match[str] | None = _NAMING_INCBIN.search(line.code)
-        if found is not None and found.group("path") in paths:
-            naming.append(line)
-    return naming
+def list_naming_incbins(asm_file: AsmFile, paths: Collection[str]) -> list[Line]:
+    """The lines that include one of `paths`, in whole or in part."""
+    return list_naming_lines(asm_file, _INCBIN_WORD, paths)
 
 
 def list_incbin_lines(lines: Sequence[Line]) -> list[Line]:

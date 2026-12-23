@@ -1,9 +1,11 @@
-"""An argument that is a quoted string."""
+"""An argument that is a quoted string, and the lines that name one."""
 
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 
+from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.line import Line
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
@@ -21,6 +23,18 @@ def read_quoted_argument(macro: MacroLine, path: AsmPath, line: Line,
     if arguments is None:
         return None
     return _find_quoted_content(arguments[field])
+
+
+def list_naming_lines(asm_file: AsmFile, word: str, paths: Collection[str]) -> list[Line]:
+    """The lines holding `word`, in any case, with one of `paths` quoted after it, whatever
+    stands before or follows, those of macro definitions among them."""
+    named: re.Pattern[str] = re.compile(rf'\b{word}\s*"(?P<path>[^"]*)"', re.IGNORECASE)
+    naming: list[Line] = []
+    for line in asm_file.lines:
+        found: re.Match[str] | None = named.search(line.code)
+        if found is not None and found.group("path") in paths:
+            naming.append(line)
+    return naming
 
 
 def _find_quoted_content(argument: Span) -> Span | None:

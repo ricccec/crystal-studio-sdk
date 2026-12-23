@@ -16,7 +16,7 @@ from ..mapping import (MAP_FIELD, DeleteFile, FilePatch, MappedFields, MappingRe
 from ..parsed_tree import DataPath, ParsedTree
 from ..rows.row_edits import build_file_patches, strip_values
 from ..rows.row_lines import find_blank_line_above
-from .incbins import list_naming_lines, list_stacked_labels
+from .incbins import list_naming_incbins, list_stacked_labels
 from .new_labels import fill_map_template, refuse_taken_label, refuse_unwritable_label
 from .sections import SectionLine, find_enclosing_section, list_section_lines
 
@@ -106,7 +106,7 @@ def _owns_file(current: CurrentEntry, new_file: str) -> bool:
 def _list_other_naming_lines(current: CurrentEntry) -> list[Line]:
     """The lines beside the entry's `INCBIN` that include its file, built or not."""
     paths: tuple[SourceText, DataPath] = (current.written, current.source)
-    naming: list[Line] = list_naming_lines(current.asm_file, paths)
+    naming: list[Line] = list_naming_incbins(current.asm_file, paths)
     return [line for line in naming if line.id != current.included.id]
 
 
