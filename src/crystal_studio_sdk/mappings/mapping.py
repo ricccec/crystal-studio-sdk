@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath
-from pret_toolkit.asmedit.linemodel.line import LineId
+from pret_toolkit.asmedit.linemodel.line import Line, LineId
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
@@ -31,6 +31,12 @@ class MappedFields:
     spans: Mapping[FieldName, Span]           # the written ones
     variant: MacroLine | None                 # the shape it was read as
     problem: str = ""                         # non-empty: unreadable, values and spans empty
+
+
+def build_problem_entry(map: MapLabel, path: AsmPath, line: Line, reason: str) -> MappedFields:
+    """The entry of a line that cannot be read: its problem, and no values or spans."""
+    problem: str = f"{path}:{line.number}: {reason}"
+    return MappedFields(map, path, line.id, {}, {}, None, problem)
 
 
 @dataclass(frozen=True)

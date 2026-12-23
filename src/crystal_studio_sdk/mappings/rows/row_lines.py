@@ -32,6 +32,11 @@ def _match_leading_label(code: str) -> re.Match[str]:
     return opening
 
 
+def holds_only_label(line: Line) -> bool:
+    """Whether `line` defines a global label and has no other code."""
+    return line.code.strip().rstrip(":") in line.defined_labels
+
+
 def find_label_id(asm_file: AsmFile, label: str) -> LineId:
     try:
         return asm_file.find_label_line(label)

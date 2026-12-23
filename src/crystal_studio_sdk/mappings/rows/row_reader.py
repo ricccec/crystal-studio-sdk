@@ -18,7 +18,7 @@ from pret_toolkit.asmedit.linemodel.macro_calls.variants import MacroVariants, V
 
 from ...contract.names import MapLabel
 from ...contract.reads import Unreadable
-from ..mapping import MappedFields
+from ..mapping import MappedFields, build_problem_entry
 from .row_lines import find_line_word
 
 
@@ -50,7 +50,8 @@ class RowReader:
                 entry: MappedFields = self.read_row(line)
                 entries.append(entry)
             elif word in self.unreadable_rows:
-                refused: MappedFields = self._build_problem_entry(line, f"{word} cannot be read")
+                reason: str = f"{word} cannot be read"
+                refused: MappedFields = build_problem_entry(self.map, self.path, line, reason)
                 entries.append(refused)
             elif word not in self.allow:
                 raise Unreadable(f"{self.path}:{line.number}: not a line of the list: "
@@ -62,13 +63,9 @@ class RowReader:
         candidates: tuple[VariantRead, ...] = variants.read_candidates(self.path, line)
         if len(candidates) != 1:
             reason: str = _explain_unread_row(candidates)
-            return self._build_problem_entry(line, reason)
+            return build_problem_entry(self.map, self.path, line, reason)
         read: VariantRead = candidates[0]
         return MappedFields(self.map, self.path, line.id, read.values, read.spans, read.variant)
-
-    def _build_problem_entry(self, line: Line, reason: str) -> MappedFields:
-        problem: str = f"{self.path}:{line.number}: {reason}"
-        return MappedFields(self.map, self.path, line.id, {}, {}, None, problem)
 
 
 def _explain_unread_row(candidates: tuple[VariantRead, ...]) -> str:

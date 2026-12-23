@@ -16,7 +16,8 @@ from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 
 from ...contract.reads import Unreadable
 from ..parsed_tree import ParsedTree
-from ..rows.row_lines import find_label_id, find_line_word, list_lines_after
+from ..rows.row_lines import (find_label_id, find_line_word, holds_only_label,
+                              list_lines_after)
 from .row_groups import RowGroup, RowGroups
 
 _GroupLabel = NewType("_GroupLabel", str)
@@ -96,7 +97,7 @@ class PointerTable(RowGroups):
 def _read_labelled_block(asm_file: AsmFile, label: str) -> _LabelledBlock:
     label_id: LineId = find_label_id(asm_file, label)
     opener: Line = asm_file.find_line(label_id)
-    if opener.code.strip().rstrip(":") != label:
+    if not holds_only_label(opener):
         raise Unreadable(f"{asm_file.path}:{opener.number}: code beside the label {label} "
                          "would be passed over")
     below: tuple[Line, ...] = list_lines_after(asm_file, label_id)
