@@ -11,11 +11,7 @@ files on disk. No pinned tree is written to.
 
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
-A test of behaviour that is not built yet is a strict expected failure: it must fail on its
-own assertion, and a marked test that passes fails the file.
-
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_include_reading.py              # markers honoured
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_include_reading.py --runxfail   # markers ignored
+    PYTHONDONTWRITEBYTECODE=1 python tests/test_include_reading.py
 """
 
 from __future__ import annotations
@@ -55,15 +51,6 @@ PRISM_MAP_BLOCKS: IncludeTable = _declarations.PRISM_MAP_BLOCKS
 TestFn = Callable[[], None]
 Result = TypeVar("Result")
 
-_EXPECTED_FAILURES: dict[str, str] = {}
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
-
 
 def need(condition: bool, message: str) -> None:
     if not condition:
@@ -71,11 +58,11 @@ def need(condition: bool, message: str) -> None:
 
 
 def need_done(call: Callable[[], Result], action: str) -> Result:
-    """What `call` returns. A call that is refused, cannot read or is not implemented fails on
-    an assertion that names `action`."""
+    """What `call` returns. A call that is refused or cannot read fails on an assertion that
+    names `action`."""
     try:
         return call()
-    except (Unreadable, ValueError, NotImplementedError) as error:
+    except (Unreadable, ValueError) as error:
         raise AssertionError(f"{action}: raised {type(error).__name__}: {error}") from error
 
 
@@ -185,24 +172,23 @@ def need_reading(table: IncludeTable, lines: tuple[str, ...], label_number: int,
         need_entry(tree, entry, GROVE, label_number, size, section)
 
 
-def need_problem(table: IncludeTable, lines: tuple[str, ...], numbers: tuple[int, ...],
-                 files: Mapping[DataPath, bytes] = FILES) -> None:
-    """The map `Grove` reads as an entry holding only a problem, which gives the table's path
-    and one of the line `numbers`. The first number is the label's line."""
+def need_problem(table: IncludeTable, lines: tuple[str, ...], label_number: int,
+                 named_number: int, files: Mapping[DataPath, bytes] = FILES) -> None:
+    """The map `Grove`, its label on line `label_number`, reads as an entry holding only a
+    problem, which gives the table's path and the line `named_number`."""
     with load_tree(lines, files) as tree:
         entry: MappedFields = read_entry(table, tree, GROVE)
         need(entry.problem != "", f"no problem, the values are {dict(entry.values)}")
-        places: str = "|".join(str(number) for number in numbers)
-        place: str = rf"{re.escape(TABLE_PATH)}:(?:{places})(?!\d)"
+        place: str = rf"{re.escape(TABLE_PATH)}:{named_number}(?!\d)"
         need(re.search(place, entry.problem) is not None,
-             f"the problem does not give {TABLE_PATH} and a line of {numbers}: {entry.problem!r}")
+             f"the problem does not give {TABLE_PATH}:{named_number}: {entry.problem!r}")
         need(dict(entry.values) == {}, f"a problem entry holds {dict(entry.values)}")
         need(dict(entry.spans) == {}, f"a problem entry has the spans {dict(entry.spans)}")
         need(entry.variant is None, f"a problem entry has the variant {entry.variant}")
         need((entry.map, entry.path) == (GROVE, TABLE_PATH),
              f"the entry is of {entry.map} in {entry.path}")
-        label_id: LineId = find_id(tree, numbers[0])
-        need(entry.line == label_id, f"the line is not the label's line {numbers[0]}")
+        label_id: LineId = find_id(tree, label_number)
+        need(entry.line == label_id, f"the line is not the label's line {label_number}")
 
 
 def need_unreadable_label(lines: tuple[str, ...]) -> None:
@@ -224,32 +210,26 @@ def need_refused_declaration(label: str = LABEL_FORM, new_file: str = NEW_FILE_F
 
 # -------------------------------------------------------------- declarations
 
-@expected_failure("a label pattern that does not stand for the map is refused")
 def test_a_label_pattern_without_the_map_is_refused() -> None:
     need_refused_declaration(label="All_Grids")
 
 
-@expected_failure("a new file's path that does not stand for the map is refused")
 def test_a_new_file_path_without_the_map_is_refused() -> None:
     need_refused_declaration(new_file="maps/grid.bin")
 
 
-@expected_failure("the size and the section cannot share a field name")
 def test_one_name_for_the_size_and_the_section_is_refused() -> None:
     need_refused_declaration(section_field=SIZE_FIELD)
 
 
-@expected_failure("the size cannot take the name of the map's field")
 def test_a_size_field_named_as_the_map_field_is_refused() -> None:
     need_refused_declaration(provides=MAP_FIELD)
 
 
-@expected_failure("the section cannot take the name of the map's field")
 def test_a_section_field_named_as_the_map_field_is_refused() -> None:
     need_refused_declaration(section_field=MAP_FIELD)
 
 
-@expected_failure("the mapped fields are the map's, the size and the section")
 def test_the_mapped_fields_are_the_label_the_size_and_the_section() -> None:
     fields: frozenset[FieldName] = need_done(GRIDS.list_mapped_fields, "listing the fields")
     wanted: frozenset[FieldName] = frozenset({MAP_FIELD, SIZE_FIELD, SECTION_FIELD})
@@ -258,12 +238,10 @@ def test_the_mapped_fields_are_the_label_the_size_and_the_section() -> None:
 
 # ---------------------------------------------------------------- the entry
 
-@expected_failure("an entry holds the map, the file's size and the section's name")
 def test_an_entry_holds_the_map_the_file_size_and_the_section() -> None:
     need_reading(GRIDS, (SECTION_LINE, "", GROVE_LABEL_LINE, GROVE_INCBIN_LINE), 3)
 
 
-@expected_failure("the written spans are the map in the label and the name of the section")
 def test_the_spans_cover_the_map_in_the_label_and_the_section_name() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "  Grid_Grove_Data:", GROVE_INCBIN_LINE)
     with load_tree(lines) as tree:
@@ -283,7 +261,6 @@ def test_the_spans_cover_the_map_in_the_label_and_the_section_name() -> None:
         need(dict(entry.spans) == wanted, f"the spans are {dict(entry.spans)}")
 
 
-@expected_failure("the label's span is past the template's text, though that holds the name too")
 def test_the_span_of_a_name_the_template_also_holds_is_past_its_text() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, "Grid_Grid_Data:", GROVE_INCBIN_LINE)
     with load_tree(lines) as tree:
@@ -297,12 +274,10 @@ def test_the_span_of_a_name_the_template_also_holds_is_past_its_text() -> None:
         need(entry.spans.get(MAP_FIELD) == label_span, f"the spans are {dict(entry.spans)}")
 
 
-@expected_failure("an exported label with a comment stands above its INCBIN")
 def test_an_exported_label_with_a_comment_is_read() -> None:
     need_reading(GRIDS, (SECTION_LINE, "Grove_Grid:: ; unreferenced", GROVE_INCBIN_LINE), 2)
 
 
-@expected_failure("every label stacked above one INCBIN reads that file")
 def test_labels_stacked_above_one_incbin_all_read_its_file() -> None:
     lines: tuple[str, ...] = (SECTION_LINE, GROVE_LABEL_LINE, "Glade_Grid::", "Copse_Grid:",
                               GROVE_INCBIN_LINE)
@@ -312,37 +287,31 @@ def test_labels_stacked_above_one_incbin_all_read_its_file() -> None:
             need_entry(tree, entry, map, number)
 
 
-@expected_failure("blank and comment lines stand between a label and its INCBIN")
 def test_blank_and_comment_lines_before_the_incbin_are_passed_over() -> None:
     need_reading(GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, "", "; the grid", "\t; indented",
                          "Glade_Grid: ; unreferenced", "   ", GROVE_INCBIN_LINE), 2)
 
 
-@expected_failure("an INCBIN of a macro definition is not the label's")
 def test_an_incbin_inside_a_macro_definition_is_passed_over() -> None:
     need_reading(GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, "MACRO grid",
                          '\tINCBIN "maps/Absent.bin"', "ENDM", GROVE_INCBIN_LINE), 2)
 
 
-@expected_failure("a label written in a macro definition is not the map's entry")
 def test_a_label_inside_a_macro_definition_is_not_the_entry() -> None:
     need_reading(GRIDS, ("MACRO grid", GROVE_LABEL_LINE, "ENDM", SECTION_LINE,
                          GROVE_LABEL_LINE, GROVE_INCBIN_LINE), 5)
 
 
-@expected_failure("the size is the source file's when its built file is not there")
 def test_the_size_is_the_source_file_when_the_built_file_is_absent() -> None:
     need_reading(PACKED_GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, PACKED_INCBIN_LINE), 2)
 
 
-@expected_failure("the size is the source file's when its built file is there too")
 def test_the_size_is_not_the_built_file_that_is_there() -> None:
     files: dict[DataPath, bytes] = {**FILES, BUILT_FILE: BUILT_BYTES}
     need_reading(PACKED_GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, PACKED_INCBIN_LINE), 2,
                  files=files)
 
 
-@expected_failure("the size is that of the file the tree holds")
 def test_the_size_follows_a_file_written_to_the_tree() -> None:
     with load_tree((SECTION_LINE, GROVE_LABEL_LINE, GROVE_INCBIN_LINE)) as tree:
         tree.write_file(GROVE_FILE, REWRITTEN_BYTES)
@@ -350,12 +319,10 @@ def test_the_size_follows_a_file_written_to_the_tree() -> None:
         need_entry(tree, entry, GROVE, 2, size=len(REWRITTEN_BYTES))
 
 
-@expected_failure("a label that is not defined makes the entry unreadable")
 def test_a_missing_label_is_unreadable() -> None:
     need_unreadable_label((SECTION_LINE, "Glade_Grid:", GROVE_INCBIN_LINE))
 
 
-@expected_failure("a label defined twice makes the entry unreadable")
 def test_a_label_defined_twice_is_unreadable() -> None:
     need_unreadable_label((SECTION_LINE, GROVE_LABEL_LINE, GROVE_INCBIN_LINE,
                            GROVE_LABEL_LINE, GROVE_INCBIN_LINE))
@@ -363,115 +330,113 @@ def test_a_label_defined_twice_is_unreadable() -> None:
 
 # ----------------------------------------------------------------- problems
 
-@expected_failure("a label line that holds more than the label is a problem")
 def test_a_label_line_holding_more_is_a_problem() -> None:
-    need_problem(GRIDS, (SECTION_LINE, "Grove_Grid: db 1", GROVE_INCBIN_LINE), (2,))
+    need_problem(GRIDS, (SECTION_LINE, "Grove_Grid: db 1", GROVE_INCBIN_LINE), 2, 2)
 
 
-@expected_failure("a label with no line below it is a problem")
 def test_a_label_with_nothing_below_is_a_problem() -> None:
-    need_problem(GRIDS, (SECTION_LINE, GROVE_INCBIN_LINE, GROVE_LABEL_LINE, "; end"), (3,))
+    need_problem(GRIDS, (SECTION_LINE, GROVE_INCBIN_LINE, GROVE_LABEL_LINE, "; end"), 3, 3)
 
 
-@expected_failure("data between a label and an INCBIN is not passed over")
 def test_data_between_the_label_and_the_incbin_is_a_problem() -> None:
-    need_problem(GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, "\tdb 1", GROVE_INCBIN_LINE), (2, 3))
+    need_problem(GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, "\tdb 1", GROVE_INCBIN_LINE), 2, 3)
 
 
-@expected_failure("a label line holding data is not passed over on the way to an INCBIN")
 def test_a_lower_label_line_holding_data_is_a_problem() -> None:
     need_problem(GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, "Glade_Grid: db 1",
-                         GROVE_INCBIN_LINE), (2, 3))
+                         GROVE_INCBIN_LINE), 2, 3)
 
 
-@expected_failure("a lower label with an INCBIN beside it is not a bare label, nor the INCBIN")
 def test_a_lower_label_line_holding_the_incbin_is_a_problem() -> None:
     need_problem(GRIDS, (SECTION_LINE, GROVE_LABEL_LINE,
-                         'Glade_Grid: INCBIN "maps/Grove.bin"'), (2, 3))
+                         'Glade_Grid: INCBIN "maps/Grove.bin"'), 2, 3)
 
 
-@expected_failure("a local label between a label and its INCBIN is not passed over")
 def test_a_local_label_before_the_incbin_is_a_problem() -> None:
-    need_problem(GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, ".part:", GROVE_INCBIN_LINE), (2, 3))
+    need_problem(GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, ".part:", GROVE_INCBIN_LINE), 2, 3)
 
 
-@expected_failure("an INCBIN of part of a file is a problem")
 def test_an_incbin_of_part_of_a_file_is_a_problem() -> None:
-    need_problem(GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, GROVE_INCBIN_LINE + ", 0, 4"), (2, 3))
+    need_problem(GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, GROVE_INCBIN_LINE + ", 0, 4"), 2, 3)
 
 
-@expected_failure("an INCBIN whose path is not quoted is a problem")
 def test_an_unquoted_path_is_a_problem() -> None:
-    need_problem(GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, "\tINCBIN maps/Grove.bin"), (2, 3))
+    need_problem(GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, "\tINCBIN maps/Grove.bin"), 2, 3)
 
 
-@expected_failure("a path without the built suffix is a problem, not measured as it is")
 def test_a_path_without_the_built_suffix_is_a_problem() -> None:
-    need_problem(PACKED_GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, GROVE_INCBIN_LINE), (2, 3))
+    need_problem(PACKED_GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, GROVE_INCBIN_LINE), 2, 3)
 
 
-@expected_failure("a source file that is missing is a problem, though the built one is there")
 def test_a_missing_source_file_is_a_problem() -> None:
     files: dict[DataPath, bytes] = {BUILT_FILE: BUILT_BYTES}
-    need_problem(PACKED_GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, PACKED_INCBIN_LINE), (2, 3),
+    need_problem(PACKED_GRIDS, (SECTION_LINE, GROVE_LABEL_LINE, PACKED_INCBIN_LINE), 2, 3,
                  files=files)
 
 
-@expected_failure("a label above every SECTION is a problem")
 def test_a_label_above_every_section_is_a_problem() -> None:
-    need_problem(GRIDS, (GROVE_LABEL_LINE, GROVE_INCBIN_LINE, SECTION_LINE), (1,))
+    need_problem(GRIDS, (GROVE_LABEL_LINE, GROVE_INCBIN_LINE, SECTION_LINE), 1, 1)
 
 
-@expected_failure("a section ends at ENDSECTION")
 def test_a_label_after_the_end_of_a_section_is_a_problem() -> None:
-    need_problem(GRIDS, (SECTION_LINE, "ENDSECTION", GROVE_LABEL_LINE, GROVE_INCBIN_LINE), (3,))
+    need_problem(GRIDS, (SECTION_LINE, "ENDSECTION", GROVE_LABEL_LINE, GROVE_INCBIN_LINE), 3, 3)
 
 
-@expected_failure("a SECTION line that cannot be read is a problem, not passed over")
 def test_a_label_under_an_unread_section_line_is_a_problem() -> None:
     need_problem(GRIDS, (SECTION_LINE, f'SECTION "{OTHER_SECTION_NAME}"', GROVE_LABEL_LINE,
-                         GROVE_INCBIN_LINE), (3, 2))
+                         GROVE_INCBIN_LINE), 3, 3)
 
 
-@expected_failure("a UNION section is not read, nor passed over")
 def test_a_label_under_a_union_section_is_a_problem() -> None:
     need_problem(GRIDS, (SECTION_LINE, f'SECTION UNION "{OTHER_SECTION_NAME}", WRAM0',
-                         GROVE_LABEL_LINE, GROVE_INCBIN_LINE), (3, 2))
+                         GROVE_LABEL_LINE, GROVE_INCBIN_LINE), 3, 3)
 
 
-@expected_failure("a FRAGMENT section is not read, nor passed over")
 def test_a_label_under_a_fragment_section_is_a_problem() -> None:
     need_problem(GRIDS, (SECTION_LINE, f'SECTION FRAGMENT "{OTHER_SECTION_NAME}", ROMX',
-                         GROVE_LABEL_LINE, GROVE_INCBIN_LINE), (3, 2))
+                         GROVE_LABEL_LINE, GROVE_INCBIN_LINE), 3, 3)
 
 
-@expected_failure("a section whose name is not quoted is not read, nor passed over")
 def test_a_label_under_a_section_with_an_unquoted_name_is_a_problem() -> None:
     need_problem(GRIDS, (SECTION_LINE, "SECTION Grid, ROMX", GROVE_LABEL_LINE,
-                         GROVE_INCBIN_LINE), (3, 2))
+                         GROVE_INCBIN_LINE), 3, 3)
+
+
+def test_a_lowercase_section_line_is_not_passed_over() -> None:
+    need_problem(GRIDS, (SECTION_LINE, f'section "{OTHER_SECTION_NAME}", ROMX', GROVE_LABEL_LINE,
+                         GROVE_INCBIN_LINE), 3, 3)
+
+
+def test_a_lowercase_endsection_ends_the_section() -> None:
+    need_problem(GRIDS, (SECTION_LINE, "endsection", GROVE_LABEL_LINE, GROVE_INCBIN_LINE), 3, 3)
+
+
+def test_a_label_after_pushs_is_a_problem() -> None:
+    need_problem(GRIDS, (SECTION_LINE, "PUSHS", GROVE_LABEL_LINE, GROVE_INCBIN_LINE), 3, 3)
+
+
+def test_a_label_after_pops_is_a_problem() -> None:
+    need_problem(GRIDS, (SECTION_LINE, "PUSHS", OTHER_SECTION_LINE, "POPS", GROVE_LABEL_LINE,
+                         GROVE_INCBIN_LINE), 5, 5)
 
 
 # ----------------------------------------------------------------- sections
 
-@expected_failure("the section is the one of the last SECTION above the label")
 def test_the_section_is_the_nearest_one_above_the_label() -> None:
     need_reading(GRIDS, (SECTION_LINE, OTHER_SECTION_LINE, GROVE_LABEL_LINE, GROVE_INCBIN_LINE,
                          'SECTION "Below", ROMX'), 3, section=OTHER_SECTION_NAME)
 
 
-@expected_failure("a SECTION after an ENDSECTION holds the labels below it")
 def test_a_section_opened_after_an_end_holds_the_label() -> None:
     need_reading(GRIDS, (SECTION_LINE, "ENDSECTION", OTHER_SECTION_LINE, GROVE_LABEL_LINE,
                          GROVE_INCBIN_LINE), 4, section=OTHER_SECTION_NAME)
 
 
-@expected_failure("a SECTION of a macro definition holds no label")
 def test_a_section_inside_a_macro_definition_is_not_read() -> None:
     need_reading(GRIDS, (SECTION_LINE, "MACRO open", OTHER_SECTION_LINE, "ENDM",
                          GROVE_LABEL_LINE, GROVE_INCBIN_LINE), 5)
 
 
-@expected_failure("an ENDSECTION of a macro definition ends no section")
 def test_an_end_of_section_inside_a_macro_definition_is_not_read() -> None:
     need_reading(GRIDS, (SECTION_LINE, "MACRO close", "ENDSECTION", "ENDM", GROVE_LABEL_LINE,
                          GROVE_INCBIN_LINE), 5)
@@ -672,17 +637,14 @@ def need_every_map_read(pinned: PinnedBlocks) -> None:
          f"{pinned.folder}: {exact} files are width x height and {larger} are larger")
 
 
-@expected_failure("every map of pokecrystal reads its file's size and its section")
 def test_every_map_of_pokecrystal_is_read() -> None:
     need_every_map_read(VANILLA)
 
 
-@expected_failure("every map of polishedcrystal reads its source file's size and its section")
 def test_every_map_of_polishedcrystal_is_read() -> None:
     need_every_map_read(POLISHED)
 
 
-@expected_failure("every map of pokeprism reads its source file's size and its section")
 def test_every_map_of_prism_is_read() -> None:
     need_every_map_read(PRISM)
 
@@ -695,37 +657,23 @@ def collect_tests() -> list[tuple[str, TestFn]]:
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
-    unexpected: int = 0
+def main() -> int:
+    failed: int = 0
     started: float = time.perf_counter()
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
-        except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
-            continue
         except Exception as exc:
-            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            unexpected += 1
+            detail: str = str(exc) or type(exc).__name__
+            print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
+            failed += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\nrun time {time.perf_counter() - started:.1f}s")
-    print(f"{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
-    return 1 if unexpected else 0
+    print(f"{'FAILURES: ' + str(failed) if failed else 'all ok'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     sys.exit(exit_code)

@@ -4,9 +4,21 @@ from __future__ import annotations
 
 from typing import NamedTuple, NewType
 
-from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
+from pret_toolkit.asmedit.linemodel.asm_file import AsmFile, LineScope
+from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.line import Line, LineId
+from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
+from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
+
+from ..rows.row_lines import find_line_word
+from .quoted import find_quoted_content
+
+_SECTION_WORD: str = "section"
+#: Past one of these, going up, which section is open is not read.
+_SEARCH_ENDING_WORDS: frozenset[str] = frozenset({"endsection", "pushs", "pops"})
+_NAME_FIELD: FieldName = FieldName("name")
+_SECTION: MacroLine = MacroLine("SECTION {name}, {type}, {bank?}, {align?}")
 
 SectionName = NewType("SectionName", str)
 
@@ -18,4 +30,33 @@ class SectionLine(NamedTuple):
 
 
 def find_enclosing_section(asm_file: AsmFile, line_id: LineId) -> SectionLine | None:
-    raise NotImplementedError
+    """The `SECTION` that holds the line `line_id`: None when there is none, or when the one
+    that opens it cannot be read."""
+    opener: Line | None = _find_section_opener(asm_file, line_id)
+    if opener is None:
+        return None
+    return _read_section_line(asm_file.path, opener)
+
+
+def _find_section_opener(asm_file: AsmFile, line_id: LineId) -> Line | None:
+    target: Line = asm_file.find_line(line_id)
+    lines: tuple[Line, ...] = asm_file.get_lines(LineScope.OUTSIDE_MACROS)
+    above: list[Line] = [line for line in lines if line.number < target.number]
+    for line in reversed(above):
+        word: str = find_line_word(line.code).lower()
+        if word in _SEARCH_ENDING_WORDS:
+            return None
+        if word == _SECTION_WORD:
+            return line
+    return None
+
+
+def _read_section_line(path: AsmPath, line: Line) -> SectionLine | None:
+    arguments: dict[FieldName, Span] | None = _SECTION.read_args(path, line)
+    if arguments is None:
+        return None
+    name: Span | None = find_quoted_content(arguments[_NAME_FIELD])
+    if name is None:
+        return None
+    section_name: SectionName = SectionName(name.text)
+    return SectionLine(line, section_name, name)
