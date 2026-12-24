@@ -5,15 +5,23 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
+from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.line import Line
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText
+from pret_toolkit.asmedit.linemodel.patches import ReplaceColumns
 
 from ...contract.names import MapLabel
 from ...contract.reads import Unreadable
-from ..mapping import EntityFieldMapping, FilePatch, MappedFields
+from ..mapping import EntityFieldMapping, FilePatch, MappedFields, MappingRefused
 from ..parsed_tree import ParsedTree
+from ..rows.row_edits import (
+    build_file_patches,
+    find_editable_line,
+    patch_row_args,
+    strip_values,
+)
 from ..rows.row_reader import RowReader, list_shape_fields
 from .map_constants import MapConstants
 from .row_blocks import BlockHead, find_block_head, list_row_lines
@@ -55,14 +63,22 @@ class FixedRowTable(EntityFieldMapping):
 
     def patch_to_add(self, files: ParsedTree, map: MapLabel,
                      values: FieldValues) -> list[FilePatch]:
-        raise NotImplementedError
+        raise MappingRefused(f"{', '.join(self.files)}: a list of {self.fixed_rows} rows takes "
+                             f"no other for {map}")
 
     def patch_to_change(self, files: ParsedTree, entry: MappedFields,
                         changed: FieldValues) -> list[FilePatch]:
-        raise NotImplementedError
+        asm_file: AsmFile = files.read_file(entry.path)
+        line: Line = find_editable_line(asm_file, entry)
+        row_changes: FieldValues = self._drop_restated_positions(entry, changed)
+        row_entry: MappedFields = self._drop_position_values(entry)
+        patch: ReplaceColumns | None = patch_row_args(self.rows, line, row_entry, row_changes)
+        patches: list[ReplaceColumns] = [] if patch is None else [patch]
+        return build_file_patches(entry.path, patches)
 
     def patch_to_remove(self, files: ParsedTree, entry: MappedFields) -> list[FilePatch]:
-        raise NotImplementedError
+        raise MappingRefused(f"{entry.path}: a list of {self.fixed_rows} rows loses none, in any "
+                             f"of {', '.join(self.files)}")
 
     def _list_row_fields(self) -> frozenset[FieldName]:
         names: set[FieldName] = set()
@@ -95,3 +111,21 @@ class FixedRowTable(EntityFieldMapping):
         position: FieldValues = self.fields_from_position(index)
         values: FieldValues = {**row.values, **position}
         return replace(row, values=values)
+
+    def _drop_restated_positions(self, entry: MappedFields, changed: FieldValues) -> FieldValues:
+        """`changed` less the position fields, refused if one is not what the entry holds."""
+        positions: frozenset[FieldName] = self._list_position_fields()
+        given: dict[FieldName, SourceText] = strip_values(changed)
+        held: dict[FieldName, SourceText] = strip_values(entry.values)
+        moved: list[FieldName] = sorted(name for name in positions & given.keys()
+                                        if given[name] != held.get(name))
+        if moved:
+            raise MappingRefused(f"{entry.path}: {', '.join(moved)}: told by where a row stands, "
+                                 f"which no change moves")
+        return {name: value for name, value in given.items() if name not in positions}
+
+    def _drop_position_values(self, entry: MappedFields) -> MappedFields:
+        positions: frozenset[FieldName] = self._list_position_fields()
+        values: FieldValues = {name: value for name, value in entry.values.items()
+                               if name not in positions}
+        return replace(entry, values=values)

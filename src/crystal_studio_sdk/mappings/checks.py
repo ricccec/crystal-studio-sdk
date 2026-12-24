@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import TypeAlias
 
 from pret_toolkit.asmedit.linemodel.line import Line, LineId
-from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldValues, SourceText
+from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText
 
 from ..contract.names import MapLabel
 from ..contract.reads import Unreadable
@@ -17,6 +17,11 @@ from .parsed_tree import LoadedTree, SavedFile, TreePath
 
 #: Put after a map's label to name the map an entry is added again for.
 _COPY_SUFFIX: str = "Copy"
+#: Put after a written text to change it: an expression of the same value.
+_CHANGE_SUFFIX: str = " + 0"
+
+#: Whether a check takes an entry.
+_EntryFilter: TypeAlias = Callable[[MappedFields], bool]
 
 
 class _VersionsBefore:
@@ -44,7 +49,7 @@ class _VersionsBefore:
             self._files.restore_file(saved)
 
 
-#: What goes wrong when an entry is added and then removed, patching through the last argument.
+#: What goes wrong when an entry is edited and then put back, patching through the last argument.
 _LossFinder: TypeAlias = Callable[
     [EntityFieldMapping, LoadedTree, MappedFields, _VersionsBefore], str | None]
 
@@ -53,29 +58,39 @@ def check_round_trip(mapping: EntityFieldMapping, files: LoadedTree,
                      maps: Iterable[MapLabel]) -> list[str]:
     """One sentence per failure of an entry of `maps` to survive being read, added and
     removed again; empty when all do."""
-    return _list_failures(mapping, files, maps, _find_loss_in_add_and_remove)
+    return _list_failures(mapping, files, maps, _reads_without_problem,
+                          _find_loss_in_add_and_remove)
 
 
 def check_map_round_trip(mapping: EntityFieldMapping, files: LoadedTree,
                          maps: Iterable[MapLabel]) -> list[str]:
     """As `check_round_trip`, for a mapping with one entry per map: the entry is added again
     under a new map's label."""
-    return _list_failures(mapping, files, maps, _find_loss_in_copy_and_remove)
+    return _list_failures(mapping, files, maps, _reads_without_problem,
+                          _find_loss_in_copy_and_remove)
 
 
 def check_change_round_trip(mapping: EntityFieldMapping, files: LoadedTree,
                             maps: Iterable[MapLabel]) -> list[str]:
     """One sentence per failure of an entry of `maps` to survive being changed and changed
-    back; empty when all do."""
-    raise NotImplementedError
+    back; empty when all do. An entry that writes no field is passed over."""
+    return _list_failures(mapping, files, maps, _writes_any_field, _find_loss_in_change_and_back)
+
+
+def _reads_without_problem(entry: MappedFields) -> bool:
+    return not entry.problem
+
+
+def _writes_any_field(entry: MappedFields) -> bool:
+    return _reads_without_problem(entry) and bool(entry.spans)
 
 
 def _list_failures(mapping: EntityFieldMapping, files: LoadedTree, maps: Iterable[MapLabel],
-                   find_loss: _LossFinder) -> list[str]:
+                   is_checked: _EntryFilter, find_loss: _LossFinder) -> list[str]:
     failures: list[str] = []
     for map in maps:
         for entry in mapping.read_entries(files, map):
-            if not entry.problem:
+            if is_checked(entry):
                 of_entry: list[str] = _list_entry_failures(mapping, files, entry, find_loss)
                 failures.extend(of_entry)
     return failures
@@ -141,8 +156,7 @@ def _find_loss_in_copy_and_remove(mapping: EntityFieldMapping, files: LoadedTree
     if len(added) != 1:
         return f"adding its values for {copy} gives {len(added)} entries, not one"
     if added[0].problem or added[0].values != values:
-        read_as: str = f"{dict(added[0].values)} {added[0].problem}".rstrip()
-        return f"the entry added for {copy} reads as {read_as}"
+        return f"the entry added for {copy} reads as {_describe_reading(added[0])}"
     return _find_change_left_by_removal(mapping, files, added[0], versions_before)
 
 
@@ -152,7 +166,37 @@ def _find_change_left_by_removal(mapping: EntityFieldMapping, files: LoadedTree,
     """What differs from `versions_before` once the added entry is removed."""
     removals: list[FilePatch] = mapping.patch_to_remove(files, added)
     versions_before.apply_keeping_versions(removals)
+    return _find_files_left_changed(versions_before, "adding and removing it")
+
+
+def _find_loss_in_change_and_back(mapping: EntityFieldMapping, files: LoadedTree,
+                                  entry: MappedFields,
+                                  versions_before: _VersionsBefore) -> str | None:
+    """What goes wrong when every written field of the entry is changed at once and then changed
+    back. The version of each file patched is kept in `versions_before`."""
+    changed: dict[FieldName, SourceText] = {
+        name: SourceText(entry.values[name] + _CHANGE_SUFFIX) for name in entry.spans}
+    changes: list[FilePatch] = mapping.patch_to_change(files, entry, changed)
+    versions_before.apply_keeping_versions(changes)
+    rows: list[MappedFields] = mapping.read_entries(files, entry.map)
+    reread: MappedFields | None = next((row for row in rows if row.line == entry.line), None)
+    if reread is None:
+        return "changing it leaves no entry on its line"
+    expected: FieldValues = {**entry.values, **changed}
+    if reread.problem or reread.values != expected:
+        return f"changed to {changed}, it reads as {_describe_reading(reread)}"
+    held: FieldValues = {name: entry.values[name] for name in entry.spans}
+    reversals: list[FilePatch] = mapping.patch_to_change(files, reread, held)
+    versions_before.apply_keeping_versions(reversals)
+    return _find_files_left_changed(versions_before, "changing it and changing it back")
+
+
+def _describe_reading(entry: MappedFields) -> str:
+    return f"{dict(entry.values)} {entry.problem}".rstrip()
+
+
+def _find_files_left_changed(versions_before: _VersionsBefore, edits: str) -> str | None:
     changed: list[TreePath] = versions_before.list_changed_paths()
     if changed:
-        return f"adding and removing it leaves changed: {', '.join(changed)}"
+        return f"{edits} leaves changed: {', '.join(changed)}"
     return None
