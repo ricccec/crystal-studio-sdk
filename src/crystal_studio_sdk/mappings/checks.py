@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 from typing import TypeAlias
 
+from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.line import Line, LineId
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText
 
@@ -22,6 +23,8 @@ _CHANGE_SUFFIX: str = " + 0"
 
 #: Whether a check takes an entry.
 _EntryFilter: TypeAlias = Callable[[MappedFields], bool]
+#: What tells a row from every other: a line id is unique in its own file only.
+_RowPlace: TypeAlias = tuple[AsmPath, LineId]
 
 
 class _VersionsBefore:
@@ -81,6 +84,10 @@ def _reads_without_problem(entry: MappedFields) -> bool:
     return not entry.problem
 
 
+def _find_row_place(entry: MappedFields) -> _RowPlace:
+    return entry.path, entry.line
+
+
 def _writes_any_field(entry: MappedFields) -> bool:
     return _reads_without_problem(entry) and bool(entry.spans)
 
@@ -128,11 +135,12 @@ def _find_loss_in_add_and_remove(mapping: EntityFieldMapping, files: LoadedTree,
                                  versions_before: _VersionsBefore) -> str | None:
     """What goes wrong when a row of the entry's values is added and then removed. The version
     of each file patched is kept in `versions_before`."""
-    lines_before: set[LineId] = {row.line for row in mapping.read_entries(files, entry.map)}
+    rows_before: list[MappedFields] = mapping.read_entries(files, entry.map)
+    places_before: set[_RowPlace] = {_find_row_place(row) for row in rows_before}
     additions: list[FilePatch] = mapping.patch_to_add(files, entry.map, entry.values)
     versions_before.apply_keeping_versions(additions)
     added: list[MappedFields] = [row for row in mapping.read_entries(files, entry.map)
-                                 if row.line not in lines_before]
+                                 if _find_row_place(row) not in places_before]
     if len(added) != 1:
         return f"adding its values gives {len(added)} new rows, not one"
     if added[0].values != entry.values:
@@ -179,7 +187,9 @@ def _find_loss_in_change_and_back(mapping: EntityFieldMapping, files: LoadedTree
     changes: list[FilePatch] = mapping.patch_to_change(files, entry, changed)
     versions_before.apply_keeping_versions(changes)
     rows: list[MappedFields] = mapping.read_entries(files, entry.map)
-    reread: MappedFields | None = next((row for row in rows if row.line == entry.line), None)
+    place: _RowPlace = _find_row_place(entry)
+    reread: MappedFields | None = next(
+        (row for row in rows if _find_row_place(row) == place), None)
     if reread is None:
         return "changing it leaves no entry on its line"
     expected: FieldValues = {**entry.values, **changed}

@@ -14,7 +14,6 @@ versions only: no pinned tree is written to.
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
     PYTHONDONTWRITEBYTECODE=1 python tests/test_concat.py
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_concat.py --runxfail
 """
 
 from __future__ import annotations
@@ -65,16 +64,6 @@ TestFn = Callable[[], None]
 Result = TypeVar("Result")
 AsmLines = tuple[str, ...]
 FileLines = dict[AsmPath, AsmLines]
-
-_EXPECTED_FAILURES: dict[str, str] = {}
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
-
 
 def need(condition: bool, message: str) -> None:
     if not condition:
@@ -288,7 +277,6 @@ def add_fixed_values(entries: Sequence[MappedFields], fixed: FieldValues) -> lis
         held.append(with_fixed)
     return held
 
-@expected_failure("the entries of the parts come one part after the other, with its fixed values")
 def test_the_entries_follow_the_parts_and_hold_their_fixed_values() -> None:
     concat: Concat = build_concat()
     with load_files(FILES) as tree:
@@ -301,7 +289,6 @@ def test_the_entries_follow_the_parts_and_hold_their_fixed_values() -> None:
     need(found == expected, f"read {found}, expected {expected}")
 
 
-@expected_failure("the parts are read in the order they are given")
 def test_the_parts_are_read_in_the_order_given() -> None:
     concat: Concat = build_concat(WATER_PART, GRASS_PART)
     with load_files(FILES) as tree:
@@ -311,7 +298,6 @@ def test_the_parts_are_read_in_the_order_given() -> None:
     need(found == expected, f"read {found}, expected {expected}")
 
 
-@expected_failure("a single part is a Concat, and its entries hold every field it fixes")
 def test_an_entry_holds_every_field_its_part_fixes() -> None:
     night_part: ConcatPart = (NIGHT_GRASS_TABLE, _NIGHT_GRASS)
     concat: Concat = build_concat(night_part)
@@ -323,7 +309,6 @@ def test_an_entry_holds_every_field_its_part_fixes() -> None:
     need(found == expected, f"read {found}, expected {expected}")
 
 
-@expected_failure("the mapped fields are those of every part and the fixed ones")
 def test_the_mapped_fields_are_those_of_every_part_and_the_fixed_ones() -> None:
     concat: Concat = build_concat()
     found: frozenset[FieldName] = need_done(concat.list_mapped_fields, "listing the fields")
@@ -331,8 +316,6 @@ def test_the_mapped_fields_are_those_of_every_part_and_the_fixed_ones() -> None:
     need(found == expected, f"the fields are {sorted(found)}, expected {sorted(expected)}")
 
 
-@expected_failure("a row that cannot be read keeps its place and holds no values, fixed ones "
-                  "included")
 def test_a_problem_entry_keeps_its_place_and_holds_no_values() -> None:
     concat: Concat = build_concat(WATER_PART, GRASS_PART)
     files: FileLines = {**FILES, WATER_PATH: BROKEN_WATER_LINES}
@@ -345,7 +328,6 @@ def test_a_problem_entry_keeps_its_place_and_holds_no_values() -> None:
     need(bool(broken.problem) and not broken.values, f"read {broken}")
 
 
-@expected_failure("a part that cannot be read makes the whole read raise")
 def test_a_part_that_cannot_be_read_makes_the_read_raise() -> None:
     for missing in (GRASS_PATH, WATER_PATH):
         files: FileLines = {path: lines for path, lines in FILES.items() if path != missing}
@@ -357,7 +339,6 @@ def test_a_part_that_cannot_be_read_makes_the_read_raise() -> None:
 
 # ---------------------------------------------------- an edit reaches its part
 
-@expected_failure("a change reaches the file of the entry's part, through that part, and no other")
 def test_a_change_reaches_the_file_of_its_part_alone() -> None:
     species: FieldValues = named(species="SEEL")
     need_change_leaves(FIRST_GRASS_ENTRY, species,
@@ -366,7 +347,6 @@ def test_a_change_reaches_the_file_of_its_part_alone() -> None:
                        ("\tdef_water Grove, SEEL", "\twater_mon 10, SEEL", WATER_LINES[2]))
 
 
-@expected_failure("a change writes the columns of the changed argument and nothing else")
 def test_a_change_writes_the_changed_columns_alone() -> None:
     level: FieldValues = named(level="13")
     need_change_leaves(SECOND_GRASS_ENTRY, level,
@@ -375,14 +355,12 @@ def test_a_change_writes_the_changed_columns_alone() -> None:
                        (*WATER_LINES[:2], "\twater_mon  13 ,   TENTACRUEL   ; rare"))
 
 
-@expected_failure("a removal reaches the file of the entry's part, through that part, and no other")
 def test_a_removal_reaches_the_file_of_its_part_alone() -> None:
     need_removal_leaves(FIRST_GRASS_ENTRY, ("\tdef_grass Grove, RATTATA", GRASS_LINES[2]), WATER_LINES)
     need_removal_leaves(FIRST_WATER_ENTRY, GRASS_LINES,
                         ("\tdef_water Grove, TENTACRUEL", WATER_LINES[2]))
 
 
-@expected_failure("an addition goes to the part its fixed value names, which does not see it")
 def test_an_addition_goes_to_the_part_its_fixed_value_names() -> None:
     in_grass: FieldValues = named(area="grass", level="7", species="SENTRET")
     need_addition_leaves(in_grass, (*GRASS_LINES, "\tgrass_mon 7, SENTRET"), WATER_LINES)
@@ -390,7 +368,6 @@ def test_an_addition_goes_to_the_part_its_fixed_value_names() -> None:
     need_addition_leaves(in_water, GRASS_LINES, (*WATER_LINES, "\twater_mon 20, GOLDEEN"))
 
 
-@expected_failure("the fixed value of an addition is taken without the spaces around it")
 def test_an_addition_takes_a_padded_fixed_value() -> None:
     values: FieldValues = named(area=" water\t", level="20", species="GOLDEEN")
     need_addition_leaves(values, GRASS_LINES, (*WATER_LINES, "\twater_mon 20, GOLDEEN"))
@@ -434,7 +411,6 @@ class RecordingPart(EntityFieldMapping):
         return self._table.patch_to_remove(files, entry)
 
 
-@expected_failure("a part is given its own entry, and the changes without the fixed fields")
 def test_a_part_is_given_the_entry_and_the_changes_without_the_fixed_fields() -> None:
     recording: RecordingPart = RecordingPart(WATER)
     recorded_part: ConcatPart = (recording, IN_WATER)
@@ -452,7 +428,6 @@ def test_a_part_is_given_the_entry_and_the_changes_without_the_fixed_fields() ->
 
 # ------------------------------------------------------------- the fixed field
 
-@expected_failure("the fixed value an entry holds is no change")
 def test_the_fixed_value_an_entry_holds_gives_no_patch() -> None:
     concat: Concat = build_concat()
     with load_files(FILES) as tree:
@@ -464,14 +439,12 @@ def test_the_fixed_value_an_entry_holds_gives_no_patch() -> None:
             need(patches == [], f"changing to {dict(changed)} gives {patches}")
 
 
-@expected_failure("a restated fixed value is dropped and the other changes are written")
 def test_a_restated_fixed_value_leaves_the_other_changes_to_be_written() -> None:
     changed: FieldValues = named(area="water\t", level="13")
     need_change_leaves(SECOND_WATER_ENTRY, changed, GRASS_LINES,
                        (*WATER_LINES[:2], "\twater_mon  13 ,   TENTACRUEL   ; rare"))
 
 
-@expected_failure("a change does not move an entry to another part")
 def test_a_fixed_field_changed_to_another_value_is_refused() -> None:
     concat: Concat = build_concat()
     refused: tuple[FieldValues, ...] = (named(area="grass"), named(area="cave"), named(area=""),
@@ -484,7 +457,6 @@ def test_a_fixed_field_changed_to_another_value_is_refused() -> None:
             need_raised(error, MappingRefused, f"changing {dict(changed)}", "area")
 
 
-@expected_failure("an addition that does not say its part is refused, naming the parts' values")
 def test_an_addition_without_a_fixed_value_of_a_part_is_refused() -> None:
     refused: tuple[FieldValues, ...] = (
         named(level="7", species="SENTRET"), named(area="cave", level="7", species="SENTRET"),
@@ -493,7 +465,6 @@ def test_an_addition_without_a_fixed_value_of_a_part_is_refused() -> None:
         need_addition_refused((GRASS_PART, WATER_PART), FILES, values, "grass", "water")
 
 
-@expected_failure("an entry that cannot be read is not changed: no part can be told")
 def test_a_problem_entry_is_not_changed() -> None:
     concat: Concat = build_concat()
     files: FileLines = {**FILES, WATER_PATH: BROKEN_WATER_LINES}
@@ -506,7 +477,6 @@ def test_a_problem_entry_is_not_changed() -> None:
             need_raised(error, MappingRefused, f"changing {dict(changed)}", entry.problem)
 
 
-@expected_failure("an entry that cannot be read is not removed: no part can be told")
 def test_a_problem_entry_is_not_removed() -> None:
     concat: Concat = build_concat()
     files: FileLines = {**FILES, WATER_PATH: BROKEN_WATER_LINES}
@@ -518,8 +488,6 @@ def test_a_problem_entry_is_not_removed() -> None:
 
 # ------------------------------------------------- the change check over parts
 
-@expected_failure("the change check reads back the row of its own file, though another part's "
-                  "file holds a line of the same id")
 def test_every_row_is_changed_back_where_two_files_share_line_ids() -> None:
     grass_path: AsmPath = AsmPath(f"wild/{UNREAD_MAP}_grass.asm")
     water_path: AsmPath = AsmPath(f"wild/{UNREAD_MAP}_water.asm")
@@ -536,8 +504,6 @@ def test_every_row_is_changed_back_where_two_files_share_line_ids() -> None:
     need(not failures, f"failures: {failures}")
 
 
-@expected_failure("the add and remove check sees the added row, though a row of another part's "
-                  "file has the id it gets")
 def test_every_row_survives_add_and_remove_where_an_added_row_gets_a_taken_id() -> None:
     grass_path: AsmPath = AsmPath(f"wild/{UNGROWN_MAP}_grass.asm")
     water_path: AsmPath = AsmPath(f"wild/{UNGROWN_MAP}_water.asm")
@@ -562,7 +528,6 @@ def test_every_row_survives_add_and_remove_where_an_added_row_gets_a_taken_id() 
 
 # ------------------------------------------------------- two fields that tell
 
-@expected_failure("a part is told by all of its fixed values")
 def test_an_edit_goes_to_the_part_that_holds_all_the_fixed_values() -> None:
     concat: Concat = build_concat(*TIMED_PARTS)
     level: FieldValues = named(level="9")
@@ -576,7 +541,6 @@ def test_an_edit_goes_to_the_part_that_holds_all_the_fixed_values() -> None:
                                       "\tnight_mon 6, SPINARAK"))
 
 
-@expected_failure("an addition is refused when no part holds all of its fixed values")
 def test_an_addition_no_part_holds_all_the_values_of_is_refused() -> None:
     refused: tuple[FieldValues, ...] = (
         named(area="water", time="morn", level="7", species="SENTRET"),
@@ -586,7 +550,6 @@ def test_an_addition_no_part_holds_all_the_values_of_is_refused() -> None:
         need_addition_refused(TIMED_PARTS, TIMED_FILES, values, "grass", "water", "morn", "nite")
 
 
-@expected_failure("neither of two fixed fields is changed")
 def test_neither_of_two_fixed_fields_is_changed() -> None:
     concat: Concat = build_concat(*TIMED_PARTS)
     refused: tuple[FieldValues, ...] = (named(area="water"), named(time="morn"))
@@ -600,19 +563,16 @@ def test_neither_of_two_fixed_fields_is_changed() -> None:
 
 # --------------------------------------------------------------- declarations
 
-@expected_failure("a Concat needs a part")
 def test_a_concat_of_no_part_is_refused() -> None:
     need_declaration_refused()
 
 
-@expected_failure("a part has to fix a field")
 def test_a_part_that_fixes_nothing_is_refused() -> None:
     nothing: dict[FieldName, SourceText] = named()
     fixing_nothing: ConcatPart = (GRASS, nothing)
     need_declaration_refused(fixing_nothing)
 
 
-@expected_failure("every part fixes the same field names")
 def test_parts_that_fix_different_fields_are_refused() -> None:
     other_name: dict[FieldName, SourceText] = named(place="water")
     one_more: dict[FieldName, SourceText] = named(area="water", time="nite")
@@ -623,7 +583,6 @@ def test_parts_that_fix_different_fields_are_refused() -> None:
         need_declaration_refused(differing, GRASS_PART)
 
 
-@expected_failure("two parts with the same fixed values cannot be told apart")
 def test_two_parts_with_the_same_fixed_values_are_refused() -> None:
     repeated: ConcatPart = (WATER, IN_GRASS)
     need_declaration_refused(GRASS_PART, repeated)
@@ -635,7 +594,6 @@ def test_two_parts_with_the_same_fixed_values_are_refused() -> None:
     need_declaration_refused(night_part, reordered_part)
 
 
-@expected_failure("a part may not map a field that the parts fix")
 def test_a_part_that_maps_a_fixed_field_is_refused() -> None:
     low: dict[FieldName, SourceText] = named(level="5")
     high: dict[FieldName, SourceText] = named(level="9")
@@ -646,6 +604,22 @@ def test_a_part_that_maps_a_fixed_field_is_refused() -> None:
     free_of_it: ConcatPart = (other, high)
     need_declaration_refused(mapping_it, free_of_it)
     need_declaration_refused(free_of_it, mapping_it)
+
+
+def test_a_padded_fixed_value_of_a_part_is_held_and_compared_stripped() -> None:
+    padded: dict[FieldName, SourceText] = named(area=" water\t")
+    padded_part: ConcatPart = (WATER, padded)
+    concat: Concat = build_concat(GRASS_PART, padded_part)
+    restated: FieldValues = named(area="water")
+    with load_files(FILES) as tree:
+        entry: MappedFields = read_concat(concat, tree)[SECOND_WATER_ENTRY]
+        need(entry.values[_AREA] == "water", f"the entry holds {dict(entry.values)}")
+        patches: list[FilePatch] = need_done(
+            lambda: concat.patch_to_change(tree, entry, restated), "restating the fixed value")
+    need(patches == [], f"restating the fixed value gives {patches}")
+    plain: dict[FieldName, SourceText] = named(area="water")
+    repeated_part: ConcatPart = (GRASS, plain)
+    need_declaration_refused(padded_part, repeated_part)
 
 
 # --------------------------------------------------------------- real trees
@@ -793,42 +767,34 @@ def need_every_row_changed_back(wanted: NamedMap) -> None:
     need(not failures, f"{len(failures)} failures, the first: {failures[:3]}")
 
 
-@expected_failure("vanilla's grass, water and swarm rows of a map are read one area after another")
 def test_the_wild_rows_of_a_vanilla_map_are_those_of_the_files() -> None:
     need_entries_match_files(VANILLA_ROUTE)
 
 
-@expected_failure("polished's grass, water and swarm rows of a map are read one area after another")
 def test_the_wild_rows_of_a_polished_map_are_those_of_the_files() -> None:
     need_entries_match_files(POLISHED_ROUTE)
 
 
-@expected_failure("a map of polished's orange files has its grass rows and no other")
 def test_the_wild_rows_of_a_polished_orange_map_are_those_of_the_files() -> None:
     need_entries_match_files(POLISHED_ORANGE_ROUTE)
 
 
-@expected_failure("a Prism map's grass and water rows are read from two regions' files")
 def test_the_wild_rows_of_a_prism_map_are_those_of_the_files() -> None:
     need_entries_match_files(PRISM_RIDGE)
 
 
-@expected_failure("every wild row of a vanilla map survives a change through the Concat")
 def test_every_wild_row_of_a_vanilla_map_survives_a_change() -> None:
     need_every_row_changed_back(VANILLA_ROUTE)
 
 
-@expected_failure("every wild row of a polished map survives a change through the Concat")
 def test_every_wild_row_of_a_polished_map_survives_a_change() -> None:
     need_every_row_changed_back(POLISHED_ROUTE)
 
 
-@expected_failure("every wild row of a polished orange map survives a change through the Concat")
 def test_every_wild_row_of_a_polished_orange_map_survives_a_change() -> None:
     need_every_row_changed_back(POLISHED_ORANGE_ROUTE)
 
 
-@expected_failure("every wild row of a Prism map survives a change through the Concat")
 def test_every_wild_row_of_a_prism_map_survives_a_change() -> None:
     need_every_row_changed_back(PRISM_RIDGE)
 
@@ -839,37 +805,23 @@ def collect_tests() -> list[tuple[str, TestFn]]:
     return [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
-    unexpected: int = 0
+def main() -> int:
+    failed: int = 0
     started: float = time.perf_counter()
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
-        except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
-            continue
         except Exception as exc:
-            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
-            unexpected += 1
+            detail: str = str(exc) or type(exc).__name__
+            print(f"  FAIL {name}: {type(exc).__name__}: {detail}")
+            failed += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\nrun time {time.perf_counter() - started:.1f}s")
-    print(f"{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
-    return 1 if unexpected else 0
+    print(f"{'FAILURES: ' + str(failed) if failed else 'all ok'}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     raise SystemExit(exit_code)
