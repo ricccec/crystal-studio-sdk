@@ -8,6 +8,7 @@ from typing import Protocol
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, SourceText
 
 from ...contract.names import MapLabel
+from ...contract.reads import Unreadable
 from ..parsed_tree import ParsedTree
 from ..tables.table import Table
 
@@ -21,5 +22,14 @@ class HeadConstants(MapConstants):
     heads: Table                              # head-only
     field: FieldName                          # the head's field that holds the constant
 
+    def __post_init__(self) -> None:
+        if self.heads.rows:
+            raise ValueError("the constants of maps are read from a head-only table")
+        if self.field not in self.heads.list_mapped_fields():
+            raise ValueError(f"`{self.heads.head.pattern}` does not map the field {self.field}")
+
     def find_constant(self, files: ParsedTree, map: MapLabel) -> SourceText:
-        raise NotImplementedError
+        (entry,) = self.heads.read_entries(files, map)
+        if entry.problem:
+            raise Unreadable(entry.problem)
+        return entry.values[self.field]
