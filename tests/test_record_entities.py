@@ -1,0 +1,620 @@
+#!/usr/bin/env python3
+"""How a reader that answers with records answers with entities: each conversion rule.
+
+The reader under test is `RecordEntityReads` over a fake that hands it records written here,
+so every rule is asked of one record that shows it. An entity's values are read by the labels
+of its schema's fields, and the expected strings are the ones the studio's tables show, with
+an empty string where a table shows a dash for a missing value.
+
+Each test marked `expected_failure` must fail on its own assertion (a name that is not built
+yet is asserted, not imported), and a test that passes while still marked fails the file.
+
+    PYTHONDONTWRITEBYTECODE=1 python tests/test_record_entities.py
+    PYTHONDONTWRITEBYTECODE=1 python tests/test_record_entities.py --runxfail
+"""
+
+from __future__ import annotations
+
+import importlib
+import importlib.util
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import ModuleType
+from typing import Any, cast
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from crystal_studio_sdk.contract import (UNSAID, Attributes, Blocks, Entity,  # noqa: E402
+                                         EntityKind, EntityReads, EntitySchema,
+                                         FieldName, Link, MapConst, MapLabel, MapTables,
+                                         Npc, Prop, Ref,
+                                         Roof, Signpost, Trainer, Trigger, Unreadable,
+                                         Warp, WildMon)
+from crystal_studio_sdk.contract.schema import Field  # noqa: E402
+
+TestFn = Callable[[], None]
+#: A kind's fields, each as its label and type.
+FieldColumns = tuple[tuple[str, str], ...]
+#: An entity's values under the labels of its schema's fields.
+LabelledValues = dict[str, str]
+#: One table's mons by time of day.
+MonsByTime = dict[str, list[WildMon]]
+#: A map's encounters as a record reader answers them, by table.
+WildTables = dict[str, MonsByTime]
+
+_EXPECTED_FAILURES: dict[str, str] = {}
+
+MAP_LABEL: MapLabel = MapLabel("TownA")
+MAP_CONST: MapConst = MapConst("TOWN_A")
+PAST_COUNT = "past the count byte"
+FLOATING = "floating — not pinned to a bank"
+
+#: Every kind the reader lists, in tab order: each field's label and type, in column order.
+SCHEMAS: dict[str, FieldColumns] = {
+    "map": tuple((label, "fixed") for label in (
+        "Label", "Map id", "Group", "Size", "Blocks", "Tileset", "Permission", "Landmark",
+        "Music", "Palette", "Fish group", "Phone service", "Border block",
+        "Section: block data", "Section: script", "Section: secondary header")),
+    "npc": (("#", "fixed"), ("y", "int"), ("x", "int"), ("sprite", "text"),
+            ("movement", "text"), ("says", "text"), ("event flag", "text")),
+    "trainer": (("#", "fixed"), ("y", "int"), ("x", "int"), ("sprite", "text"),
+                ("class", "text"), ("party", "text"), ("sight", "int"),
+                ("event flag", "text")),
+    "prop": (("#", "fixed"), ("y", "int"), ("x", "int"), ("kind", "text"), ("what", "text"),
+             ("qty", "int"), ("event flag", "text")),
+    "warp": (("#", "fixed"), ("y", "int"), ("x", "int"), ("to map", "text"),
+             ("their warp #", "text")),
+    "sign": (("#", "fixed"), ("y", "int"), ("x", "int"), ("kind", "text"),
+             ("points at", "text")),
+    "trigger": (("#", "fixed"), ("scene", "text"), ("y", "int"), ("x", "int"),
+                ("runs", "text")),
+    "connection": (("direction", "text"), ("to map", "text"), ("coord", "int"),
+                   ("offset", "int"), ("strip", "int"), ("delta", "fixed")),
+    "roof": tuple((label, "fixed") for label in (
+        "Group", "Roof", "Roof tiles", "Morn / day", "Nite", "⚠ source")),
+    "wild_slot": tuple((label, "fixed") for label in (
+        "table", "time", "#", "level", "species", "form")),
+}
+
+#: The fields an entity may be without. Every other field is required.
+OPTIONAL: dict[str, set[str]] = {
+    "map": {"Section: block data", "Section: script", "Section: secondary header"},
+    "connection": {"coord", "strip", "delta"},
+    "roof": {"Roof", "Roof tiles", "Morn / day", "Nite", "⚠ source"},
+    "wild_slot": {"form"},
+}
+
+READ_ONLY = {"roof", "wild_slot"}
+POSITIONED = ("npc", "trainer", "prop", "warp", "sign", "trigger")
+
+
+def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
+    def register(fn: TestFn) -> TestFn:
+        _EXPECTED_FAILURES[fn.__name__] = reason
+        return fn
+    return register
+
+
+def need(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+
+def need_equal(actual: object, expected: object, what: str) -> None:
+    need(actual == expected, f"{what} is {actual!r}, not {expected!r}")
+
+
+# --------------------------------------------------------------------------- the fake
+
+def build_tables(npcs: list[Npc] | None = None, trainers: list[Trainer] | None = None,
+                 props: list[Prop] | None = None, signposts: list[Signpost] | None = None,
+                 warps: list[Warp] | None = None,
+                 triggers: list[Trigger] | None = None) -> MapTables:
+    return MapTables(npcs=npcs or [], trainers=trainers or [], props=props or [],
+                     signposts=signposts or [], warps=warps or [], triggers=triggers or [])
+
+
+def build_attributes(**facts: Any) -> Attributes:
+    return Attributes(label=MAP_LABEL, const=MAP_CONST, group=3, map_id=7, height=9,
+                      width=10, **facts)
+
+
+def build_blocks() -> Blocks:
+    return Blocks(blocks=bytes(4), height=2, width=2, swatches=())
+
+
+@dataclass
+class Records:
+    """What the fake knows of its one map."""
+    tables: MapTables = field(default_factory=build_tables)
+    attributes: Attributes = field(default_factory=build_attributes)
+    connections: list[Link] = field(default_factory=list[Link])
+    wild: WildTables = field(default_factory=dict[str, MonsByTime])
+    roof: Roof | None = None
+    geometry: Blocks = field(default_factory=build_blocks)
+    #: Why the event lists cannot be read, or "" when they can.
+    tables_refusal: str = ""
+    geometry_refusal: str = ""
+
+
+class FakeRecords:
+    """The record reads, over records written by a test."""
+
+    def __init__(self, records: Records) -> None:
+        self.records = records
+
+    def maps(self) -> dict[str, str]:
+        return {MAP_LABEL: MAP_CONST}
+
+    def tables(self, label: str) -> MapTables:
+        need_equal(label, MAP_LABEL, "the label `tables` was asked")
+        if self.records.tables_refusal:
+            raise Unreadable(self.records.tables_refusal)
+        return self.records.tables
+
+    def attributes(self, label: str, const: str) -> Attributes:
+        need_equal((label, const), (MAP_LABEL, MAP_CONST), "what `attributes` was asked")
+        return self.records.attributes
+
+    def connections(self, const: str) -> list[Link]:
+        need_equal(const, MAP_CONST, "the constant `connections` was asked")
+        return self.records.connections
+
+    def wild(self, const: str) -> WildTables:
+        need_equal(const, MAP_CONST, "the constant `wild` was asked")
+        return self.records.wild
+
+    def roof(self, const: str) -> Roof | None:
+        need_equal(const, MAP_CONST, "the constant `roof` was asked")
+        return self.records.roof
+
+    def geometry(self, label: str) -> Blocks:
+        need_equal(label, MAP_LABEL, "the label `geometry` was asked")
+        if self.records.geometry_refusal:
+            raise Unreadable(self.records.geometry_refusal)
+        return self.records.geometry
+
+
+def fetch_record_entity_reads() -> type:
+    package: str = "crystal_studio_sdk.record_entities"
+    need(importlib.util.find_spec(package) is not None, f"{package} is not built yet")
+    loaded: ModuleType = importlib.import_module(package)
+    need(hasattr(loaded, "RecordEntityReads"),
+         f"{package}.RecordEntityReads is not built yet")
+    return cast(type, getattr(loaded, "RecordEntityReads"))
+
+
+def build_reader(records: Records) -> EntityReads:
+    bases: tuple[type, ...] = (FakeRecords, fetch_record_entity_reads())
+    reader_class: Any = type("FakeReader", bases, {})
+    return reader_class(records)
+
+
+def list_entities(reader: EntityReads, kind: str) -> list[Entity]:
+    return reader.list_entities(MAP_LABEL, EntityKind(kind))
+
+
+def read_schema(reader: EntityReads, kind: str) -> EntitySchema:
+    found: dict[str, EntitySchema] = {str(s.kind): s for s in reader.list_schemas()}
+    need(kind in found, f"list_schemas has no schema for {kind!r}")
+    return found[kind]
+
+
+def label_values(reader: EntityReads, entity: Entity) -> LabelledValues:
+    """The entity's values by field label, after checking they fit its schema."""
+    kind: str = str(entity.kind)
+    schema: EntitySchema = read_schema(reader, kind)
+    names: set[FieldName] = {f.name for f in schema.fields}
+    stray: set[FieldName] = set(entity.values) - names
+    need(not stray, f"a {kind} entity holds fields its schema lacks: {stray}")
+    missing: list[str] = [f.label for f in schema.fields
+                          if f.required and f.name not in entity.values]
+    need(not missing, f"a {kind} entity lacks required fields: {missing}")
+    return {f.label: entity.values[f.name] for f in schema.fields if f.name in entity.values}
+
+
+def show_entities(reader: EntityReads, kind: str) -> list[tuple[str, Ref, LabelledValues, str]]:
+    """Each entity of the kind: its kind, ref, labelled values and warning."""
+    return [(str(e.kind), e.ref, label_values(reader, e), e.warning)
+            for e in list_entities(reader, kind)]
+
+
+def list_values(reader: EntityReads, kind: str) -> list[LabelledValues]:
+    return [values for _, _, values, _ in show_entities(reader, kind)]
+
+
+# --------------------------------------------------------------------------- the reader
+
+@expected_failure("a reader of records answers the entity reader's questions")
+def test_a_record_reader_is_an_entity_reader() -> None:
+    reader: object = cast(object, build_reader(Records()))
+    need(isinstance(reader, EntityReads),
+         "RecordEntityReads does not answer every question of EntityReads")
+
+
+@expected_failure("the maps listed are the reader's catalog")
+def test_the_maps_listed_are_the_catalog() -> None:
+    reader: EntityReads = build_reader(Records())
+    need_equal(reader.list_maps(), {MAP_LABEL: MAP_CONST}, "list_maps()")
+
+
+@expected_failure("the blocks read are the reader's geometry, and its refusal comes out")
+def test_the_blocks_are_the_geometry_and_its_refusal_comes_out() -> None:
+    records: Records = Records()
+    need_equal(build_reader(records).read_blocks(MAP_LABEL), records.geometry,
+               "read_blocks()")
+    refusing: EntityReads = build_reader(Records(geometry_refusal="TownA.blk does not exist."))
+    try:
+        refusing.read_blocks(MAP_LABEL)
+    except Unreadable as exc:
+        need_equal(str(exc), "TownA.blk does not exist.", "the reason")
+        return
+    raise AssertionError("read_blocks answered for blocks that cannot be read")
+
+
+# --------------------------------------------------------------------------- the schemas
+
+@expected_failure("ten kinds are listed, in the order of the studio's tabs")
+def test_ten_kinds_are_listed_in_tab_order() -> None:
+    schemas: tuple[EntitySchema, ...] = build_reader(Records()).list_schemas()
+    answered: object = cast(object, schemas)
+    need(isinstance(answered, tuple), f"list_schemas() is a {type(answered).__name__}")
+    need_equal([str(s.kind) for s in schemas], list(SCHEMAS), "the kinds listed")
+
+
+@expected_failure("each kind's fields are labelled and ordered as the studio's columns")
+def test_fields_are_labelled_and_ordered_as_the_studios_columns() -> None:
+    reader: EntityReads = build_reader(Records())
+    for kind, expected in SCHEMAS.items():
+        fields: tuple[Field, ...] = read_schema(reader, kind).fields
+        need_equal([f.label for f in fields], [label for label, _ in expected],
+                   f"the labels of {kind}")
+        need_equal(len({f.name for f in fields}), len(fields),
+                   f"the number of distinct field names of {kind}")
+
+
+@expected_failure("a field is shown only, a number or a line of text, and none is a choice")
+def test_each_field_has_its_type() -> None:
+    reader: EntityReads = build_reader(Records())
+    for kind, expected in SCHEMAS.items():
+        found: list[tuple[str, str]] = [(f.label, str(f.type))
+                                        for f in read_schema(reader, kind).fields]
+        need_equal(found, list(expected), f"the types of {kind}")
+
+
+@expected_failure("only the fields a map or an entry may be without are optional")
+def test_only_the_fields_an_entry_may_be_without_are_optional() -> None:
+    reader: EntityReads = build_reader(Records())
+    for kind in SCHEMAS:
+        optional: set[str] = {f.label for f in read_schema(reader, kind).fields
+                              if not f.required}
+        need_equal(optional, OPTIONAL.get(kind, set()), f"the optional fields of {kind}")
+
+
+@expected_failure("roofs and wild slots are read-only and every other kind is editable")
+def test_roofs_and_wild_slots_alone_are_read_only() -> None:
+    reader: EntityReads = build_reader(Records())
+    for kind in SCHEMAS:
+        need_equal(read_schema(reader, kind).editable, kind not in READ_ONLY,
+                   f"editable of {kind}")
+
+
+@expected_failure("the six kinds of things standing on a map have a position")
+def test_the_six_kinds_standing_on_a_map_have_a_position() -> None:
+    reader: EntityReads = build_reader(Records())
+    for kind in SCHEMAS:
+        need_equal(read_schema(reader, kind).has_position, kind in POSITIONED,
+                   f"has_position of {kind}")
+
+
+# --------------------------------------------------------------------- the event entries
+
+@expected_failure("each NPC is an entity with its ref and the strings the table shows")
+def test_each_npc_is_an_entity_with_the_strings_the_table_shows() -> None:
+    full: Npc = Npc("handle-a", 0, 4, 5, "GRAMPS", "STANDING_DOWN", "Hello", "-1")
+    silent: Npc = Npc("handle-b", 1, 6, 7, "", "", "", "")
+    reader: EntityReads = build_reader(Records(tables=build_tables(npcs=[full, silent])))
+    need_equal(show_entities(reader, "npc"), [
+        ("npc", Ref("npc", "handle-a"),
+         {"#": "0", "y": "4", "x": "5", "sprite": "GRAMPS", "movement": "STANDING_DOWN",
+          "says": "Hello", "event flag": "-1"}, ""),
+        ("npc", Ref("npc", "handle-b"),
+         {"#": "1", "y": "6", "x": "7", "sprite": "", "movement": "", "says": "",
+          "event flag": ""}, ""),
+    ], "the NPC entities")
+
+
+@expected_failure("each trainer is an entity, a value it lacks being empty")
+def test_each_trainer_is_an_entity_with_empty_strings_for_what_it_lacks() -> None:
+    full: Trainer = Trainer("t-a", 2, 4, 5, "LASS", "YOUNGSTER", "1", "3", "EVENT_BEAT")
+    bare: Trainer = Trainer("t-b", 3, 6, 7, "LASS", "", "", "", "")
+    reader: EntityReads = build_reader(Records(tables=build_tables(trainers=[full, bare])))
+    need_equal(show_entities(reader, "trainer"), [
+        ("trainer", Ref("trainer", "t-a"),
+         {"#": "2", "y": "4", "x": "5", "sprite": "LASS", "class": "YOUNGSTER",
+          "party": "1", "sight": "3", "event flag": "EVENT_BEAT"}, ""),
+        ("trainer", Ref("trainer", "t-b"),
+         {"#": "3", "y": "6", "x": "7", "sprite": "LASS", "class": "", "party": "",
+          "sight": "", "event flag": ""}, ""),
+    ], "the trainer entities")
+
+
+@expected_failure("each prop is an entity, a value it lacks being empty")
+def test_each_prop_is_an_entity_with_empty_strings_for_what_it_lacks() -> None:
+    ball: Prop = Prop("p-a", 0, 1, 2, "itemball", "POTION", "2", "EVENT_BALL")
+    rock: Prop = Prop("p-b", 1, 3, 4, "rock", "", "", "")
+    reader: EntityReads = build_reader(Records(tables=build_tables(props=[ball, rock])))
+    need_equal(show_entities(reader, "prop"), [
+        ("prop", Ref("prop", "p-a"),
+         {"#": "0", "y": "1", "x": "2", "kind": "itemball", "what": "POTION", "qty": "2",
+          "event flag": "EVENT_BALL"}, ""),
+        ("prop", Ref("prop", "p-b"),
+         {"#": "1", "y": "3", "x": "4", "kind": "rock", "what": "", "qty": "",
+          "event flag": ""}, ""),
+    ], "the prop entities")
+
+
+@expected_failure("each sign is an entity whose ref names a signpost")
+def test_each_sign_is_an_entity_whose_ref_names_a_signpost() -> None:
+    sign: Signpost = Signpost("s-a", 0, 1, 2, "READ", "TownSign")
+    blank: Signpost = Signpost("s-b", 1, 3, 4, "", "")
+    reader: EntityReads = build_reader(Records(tables=build_tables(signposts=[sign, blank])))
+    need_equal(show_entities(reader, "sign"), [
+        ("sign", Ref("signpost", "s-a"),
+         {"#": "0", "y": "1", "x": "2", "kind": "READ", "points at": "TownSign"}, ""),
+        ("sign", Ref("signpost", "s-b"),
+         {"#": "1", "y": "3", "x": "4", "kind": "", "points at": ""}, ""),
+    ], "the sign entities")
+
+
+@expected_failure("a warp is numbered from 1")
+def test_a_warp_is_numbered_from_one() -> None:
+    door: Warp = Warp("w-a", 0, 1, 2, "ROUTE_29", "3")
+    nowhere: Warp = Warp("w-b", 1, 3, 4, "", "")
+    reader: EntityReads = build_reader(Records(tables=build_tables(warps=[door, nowhere])))
+    need_equal(show_entities(reader, "warp"), [
+        ("warp", Ref("warp", "w-a"),
+         {"#": "1", "y": "1", "x": "2", "to map": "ROUTE_29", "their warp #": "3"}, ""),
+        ("warp", Ref("warp", "w-b"),
+         {"#": "2", "y": "3", "x": "4", "to map": "", "their warp #": ""}, ""),
+    ], "the warp entities")
+
+
+@expected_failure("each trigger is an entity, a value it lacks being empty")
+def test_each_trigger_is_an_entity_with_empty_strings_for_what_it_lacks() -> None:
+    fires: Trigger = Trigger("x-a", 0, 1, 2, "$0", "TownScript")
+    idle: Trigger = Trigger("x-b", 1, 3, 4, "$1", "")
+    reader: EntityReads = build_reader(Records(tables=build_tables(triggers=[fires, idle])))
+    need_equal(show_entities(reader, "trigger"), [
+        ("trigger", Ref("trigger", "x-a"),
+         {"#": "0", "scene": "$0", "y": "1", "x": "2", "runs": "TownScript"}, ""),
+        ("trigger", Ref("trigger", "x-b"),
+         {"#": "1", "scene": "$1", "y": "3", "x": "4", "runs": ""}, ""),
+    ], "the trigger entities")
+
+
+@expected_failure("a coordinate that is not a number is empty")
+def test_a_coordinate_that_is_not_a_number_is_empty() -> None:
+    npc: Npc = Npc("h", 0, None, None, "GRAMPS", "STILL", "", "")
+    reader: EntityReads = build_reader(Records(tables=build_tables(npcs=[npc])))
+    values: list[LabelledValues] = list_values(reader, "npc")
+    need_equal([(v["y"], v["x"]) for v in values], [("", "")], "the coordinates")
+
+
+@expected_failure("an entry past its list's count carries a warning, for every kind of entry")
+def test_an_entry_past_the_count_byte_carries_a_warning() -> None:
+    tables: MapTables = build_tables(
+        npcs=[Npc("n", 0, 1, 1, "", "", "", ""),
+              Npc("n2", 1, 1, 1, "", "", "", "", undeclared=True)],
+        trainers=[Trainer("t", 0, 1, 1, "", "", "", "", "", undeclared=True)],
+        props=[Prop("p", 0, 1, 1, "", "", "", "", undeclared=True)],
+        signposts=[Signpost("s", 0, 1, 1, "", "", undeclared=True)],
+        warps=[Warp("w", 0, 1, 1, "", "", undeclared=True)],
+        triggers=[Trigger("x", 0, 1, 1, "", "", undeclared=True)])
+    reader: EntityReads = build_reader(Records(tables=tables))
+    found: dict[str, list[str]] = {
+        kind: [e.warning for e in list_entities(reader, kind)] for kind in POSITIONED}
+    need_equal(found, {"npc": ["", PAST_COUNT], "trainer": [PAST_COUNT],
+                       "prop": [PAST_COUNT], "warp": [PAST_COUNT], "sign": [PAST_COUNT],
+                       "trigger": [PAST_COUNT]}, "the warnings")
+    numbers: list[str] = [v["#"] for v in list_values(reader, "npc")]
+    need_equal(numbers, ["0", "1"], "the numbers, which the warning leaves unmarked")
+
+
+@expected_failure("lists that cannot be read are refused, never answered as empty")
+def test_lists_that_cannot_be_read_are_refused_and_the_rest_still_answers() -> None:
+    records: Records = Records(tables_refusal="TownA.asm has no event header",
+                               connections=[Link("north", "ROUTE_29", 0)],
+                               wild={"grass": {"day": [WildMon(2, "PIDGEY")]}},
+                               roof=Roof(group=3))
+    reader: EntityReads = build_reader(records)
+    for kind in POSITIONED:
+        try:
+            found: list[Entity] = list_entities(reader, kind)
+        except Unreadable as exc:
+            need_equal(str(exc), "TownA.asm has no event header", f"the reason for {kind}")
+            continue
+        raise AssertionError(f"list_entities answered {found!r} for unreadable {kind}")
+    for kind in ("map", "connection", "roof", "wild_slot"):
+        need_equal(len(list_entities(reader, kind)), 1, f"the number of {kind} entities")
+
+
+@expected_failure("text is not a listed kind, and asking for it is an error")
+def test_asking_for_text_is_an_error() -> None:
+    reader: EntityReads = build_reader(Records())
+    need("text" not in [str(s.kind) for s in reader.list_schemas()],
+         "list_schemas lists text")
+    try:
+        found: list[Entity] = list_entities(reader, "text")
+    except ValueError:
+        return
+    raise AssertionError(f"list_entities answered {found!r} for text")
+
+
+# --------------------------------------------------------------------------- the edges
+
+@expected_failure("connections are sorted by direction and lack the columns with no data")
+def test_connections_are_sorted_and_lack_what_the_source_does_not_write() -> None:
+    links: list[Link] = [Link("west", "ROUTE_30", -5), Link("north", "ROUTE_29", 0)]
+    reader: EntityReads = build_reader(Records(connections=links))
+    need_equal(show_entities(reader, "connection"), [
+        ("connection", Ref("connection", key="north"),
+         {"direction": "north", "to map": "ROUTE_29", "offset": "0"}, ""),
+        ("connection", Ref("connection", key="west"),
+         {"direction": "west", "to map": "ROUTE_30", "offset": "-5"}, ""),
+    ], "the connection entities")
+
+
+@expected_failure("a connection carries its computed columns, the alignment signed")
+def test_a_connection_carries_the_columns_the_source_writes() -> None:
+    links: list[Link] = [Link("east", "A", offset=2, coord=7, strip=9),
+                         Link("north", "B", offset=4, coord=1, strip=9),
+                         Link("south", "C", offset=3, coord=3, strip=9),
+                         Link("west", "D", offset=1, coord=0)]
+    reader: EntityReads = build_reader(Records(connections=links))
+    need_equal(list_values(reader, "connection"), [
+        {"direction": "east", "to map": "A", "coord": "7", "offset": "2", "strip": "9",
+         "delta": "+5"},
+        {"direction": "north", "to map": "B", "coord": "1", "offset": "4", "strip": "9",
+         "delta": "-3"},
+        {"direction": "south", "to map": "C", "coord": "3", "offset": "3", "strip": "9",
+         "delta": "+0"},
+        {"direction": "west", "to map": "D", "coord": "0", "offset": "1", "delta": "-1"},
+    ], "the connection values")
+
+
+# --------------------------------------------------------------------------- wild slots
+
+@expected_failure("each wild mon is a slot that names its table and time, counted from 1")
+def test_each_wild_mon_is_a_slot_that_names_its_table_and_time() -> None:
+    wild: WildTables = {
+        "grass": {"morn": [WildMon(2, "PIDGEY"), WildMon(3, "RATTATA", "ALOLAN")],
+                  "day": [WildMon(4, "HOOTHOOT")]},
+        "water": {"any": [WildMon(20, "TENTACOOL")]},
+    }
+    reader: EntityReads = build_reader(Records(wild=wild))
+    ref: Ref = Ref("wild_slot")
+    need_equal(show_entities(reader, "wild_slot"), [
+        ("wild_slot", ref, {"table": "grass", "time": "morn", "#": "1", "level": "2",
+                            "species": "PIDGEY"}, ""),
+        ("wild_slot", ref, {"table": "grass", "time": "morn", "#": "2", "level": "3",
+                            "species": "RATTATA", "form": "ALOLAN"}, ""),
+        ("wild_slot", ref, {"table": "grass", "time": "day", "#": "1", "level": "4",
+                            "species": "HOOTHOOT"}, ""),
+        ("wild_slot", ref, {"table": "water", "time": "any", "#": "1", "level": "20",
+                            "species": "TENTACOOL"}, ""),
+    ], "the wild slot entities")
+
+
+# --------------------------------------------------------------------------- the map
+
+@expected_failure("the map is one entity with the strings of the attributes table")
+def test_the_map_is_one_entity_with_the_strings_of_the_attributes_table() -> None:
+    attributes: Attributes = build_attributes(
+        tileset="TILESET_JOHTO", permission="TOWN", landmark="NEW_BARK_TOWN",
+        music="MUSIC_NEW_BARK", palette="PALETTE_AUTO", fishgroup="FISHGROUP_SHORE",
+        phone="1", border_block="$5", blk="maps/TownA.blk",
+        banks={"block data": "$2A   in “Blocks”", "script": "",
+               "secondary header": "$25   in “Headers”"})
+    reader: EntityReads = build_reader(Records(attributes=attributes))
+    need_equal(show_entities(reader, "map"), [("map", Ref("map"), {
+        "Label": "TownA", "Map id": "TOWN_A", "Group": "3  (map 7 within it)",
+        "Size": "9 × 10 blocks", "Blocks": "maps/TownA.blk", "Tileset": "TILESET_JOHTO",
+        "Permission": "TOWN", "Landmark": "NEW_BARK_TOWN", "Music": "MUSIC_NEW_BARK",
+        "Palette": "PALETTE_AUTO", "Fish group": "FISHGROUP_SHORE", "Phone service": "1",
+        "Border block": "$5", "Section: block data": "$2A   in “Blocks”",
+        "Section: script": FLOATING, "Section: secondary header": "$25   in “Headers”",
+    }, "")], "the map entity")
+
+
+@expected_failure("a header value the source does not say is empty, and a bank it lacks absent")
+def test_a_header_value_the_source_does_not_say_is_empty() -> None:
+    attributes: Attributes = build_attributes(phone=UNSAID)
+    reader: EntityReads = build_reader(Records(attributes=attributes))
+    need_equal(list_values(reader, "map"), [{
+        "Label": "TownA", "Map id": "TOWN_A", "Group": "3  (map 7 within it)",
+        "Size": "9 × 10 blocks", "Blocks": "", "Tileset": "", "Permission": "",
+        "Landmark": "", "Music": "", "Palette": "", "Fish group": "", "Phone service": "",
+        "Border block": "",
+    }], "the values of a map that says nothing")
+
+
+# --------------------------------------------------------------------------- the roof
+
+@expected_failure("a map in no roof group has no roof entity")
+def test_a_map_in_no_roof_group_has_no_roof_entity() -> None:
+    reader: EntityReads = build_reader(Records(roof=None))
+    need_equal(list_entities(reader, "roof"), [], "the roof entities")
+
+
+@expected_failure("a roof is one entity with the rows of the roof table")
+def test_a_roof_is_one_entity_with_the_rows_of_the_roof_table() -> None:
+    roof: Roof = Roof(group=3, tiles=1, tile_file="gfx/roofs/1.png",
+                      colors=("#000001", "#000002", "#000003", "#000004"), mislabelled=0)
+    reader: EntityReads = build_reader(Records(roof=roof))
+    need_equal(show_entities(reader, "roof"), [("roof", Ref("roof"), {
+        "Group": "3", "Roof tiles": "gfx/roofs/1.png", "Morn / day": "#000001   #000002",
+        "Nite": "#000003   #000004",
+        "⚠ source": "roofs.asm comments this byte '; group 0', but the engine reads it "
+                    "for group 3 (LoadMapGroupRoof indexes by wMapGroup, no offset).",
+    }, "")], "the roof entity")
+
+
+@expected_failure("a roof with no tiles, no tile file or past the table says which")
+def test_a_roof_the_source_cannot_supply_says_why() -> None:
+    cases: list[tuple[Roof, LabelledValues]] = [
+        (Roof(group=4), {"Group": "4", "Roof": "none — MapGroupRoofs says -1 for this group"}),
+        (Roof(group=4, tiles=6),
+         {"Group": "4", "Roof tiles": "roof 6, which has no file behind it"}),
+        (Roof(group=40, past_end=True, entries=28),
+         {"Group": "40",
+          "Roof": "group 40 is past the end of MapGroupRoofs, which has 28 entries. The "
+                  "engine still indexes it, so it reads whatever assembles after the table."}),
+    ]
+    for roof, expected in cases:
+        reader: EntityReads = build_reader(Records(roof=roof))
+        need_equal(list_values(reader, "roof"), [expected], f"the values of {roof}")
+
+
+# --------------------------------------------------------------------------- runner
+
+def collect_tests() -> list[tuple[str, TestFn]]:
+    """Every module-level `test_*` function in definition order, marked or not."""
+    return [(name, cast(TestFn, fn)) for name, fn in list(globals().items())
+            if name.startswith("test_") and callable(fn)]
+
+
+def main(argv: list[str]) -> int:
+    run_markers_ignored: bool = "--runxfail" in argv
+    unexpected: int = 0
+    for name, fn in collect_tests():
+        reason: str | None = _EXPECTED_FAILURES.get(name)
+        marked: bool = reason is not None and not run_markers_ignored
+        try:
+            fn()
+        except AssertionError as exc:
+            if marked:
+                print(f"  ok   {name} (expected failure: {reason})")
+            else:
+                print(f"  FAIL {name}: {exc}")
+                unexpected += 1
+            continue
+        except Exception as exc:
+            print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
+            unexpected += 1
+            continue
+        if marked:
+            print(f"  FAIL {name}: passes while marked as an expected failure; "
+                  "remove its expected_failure decorator")
+            unexpected += 1
+        else:
+            print(f"  ok   {name}")
+    print(f"\n{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
+    return 1 if unexpected else 0
+
+
+if __name__ == "__main__":
+    exit_code: int = main(sys.argv[1:])
+    raise SystemExit(exit_code)

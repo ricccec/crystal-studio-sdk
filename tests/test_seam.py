@@ -36,6 +36,7 @@ that passes every name check while answering `None` to everything — and fails
 if this file accepts any of them.
 
     python tests/test_seam.py
+    python tests/test_seam.py --runxfail    # markers ignored: show each failure
 """
 
 from __future__ import annotations
@@ -43,6 +44,7 @@ from __future__ import annotations
 import glob
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -206,6 +208,32 @@ def test_surface(hacks: dict[str, seam.Hack]) -> None:
               f"{isinstance(hack.reads, seam.Sketches)}")
         if draws:
             conforms(hack.reads, seam.Sketches, f"{name}.reads")
+
+
+HackCheck = Callable[[dict[str, seam.Hack]], None]
+
+
+def expected_failure(reason: str) -> Callable[[HackCheck], HackCheck]:
+    """Hold a check of the mounted trees that is not met yet. It is strict: the check passing
+    while still held is a failure. With `--runxfail` it reports as any other check does."""
+    def hold(test: HackCheck) -> HackCheck:
+        def run_held_check(hacks: dict[str, seam.Hack]) -> None:
+            if "--runxfail" in sys.argv[1:] or not hacks:
+                test(hacks)
+                return
+            failed: bool = tried(lambda: test(hacks))
+            check(f"entity surface (expected failure: {reason})", failed,
+                  "passes while marked; remove its expected_failure decorator")
+        return run_held_check
+    return hold
+
+
+@expected_failure("every mounted reader answers the entity reader's questions")
+def test_entity_surface(hacks: dict[str, seam.Hack]) -> None:
+    say("surface — every mounted reader also answers with entities")
+    for name, hack in hacks.items():
+        check(f"{name} is an EntityReads", isinstance(hack.reads, seam.EntityReads))
+        conforms(hack.reads, seam.EntityReads, f"{name}.reads")
 
 
 # -- the records ----------------------------------------------------------- #
@@ -409,6 +437,7 @@ def tried_message(fn) -> Exception | None:
 if __name__ == "__main__":
     hacks = mounted()
     test_surface(hacks)
+    test_entity_surface(hacks)
     test_records(hacks)
     test_unreadable(hacks)
     test_falsified()
