@@ -12,11 +12,11 @@ from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldVal
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 from pret_toolkit.asmedit.linemodel.patches import InsertLinesAfter, RemoveLine
 
+from ...contract.files import DataPath, ParsedTree
 from ...contract.names import MapLabel
 from ...contract.reads import Unreadable
 from ..mapping import (MAP_FIELD, DeleteFile, EntityFieldMapping, FilePatch, MappedFields,
                        MappingRefused, WriteFile, build_problem_entry)
-from ..parsed_tree import DataPath, ParsedTree
 from ..rows.row_edits import (build_file_patches, find_editable_line, find_indent,
                               refuse_unknown_fields, strip_values)
 from ..rows.row_lines import find_line_word, opens_with_label

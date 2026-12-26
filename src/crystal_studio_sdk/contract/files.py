@@ -1,6 +1,7 @@
-"""The files of one asm tree, one held version of each: parsed, written as bytes, or deleted.
+"""The files of one asm tree, one held version of each: parsed, bytes, or deleted.
 
-The disk answers for a file that is not held, and is never written to.
+A file is held from the first time it is read, written or deleted. The disk answers for a file
+that is not held, and is never written to.
 """
 
 from __future__ import annotations
@@ -14,12 +15,12 @@ from pret_toolkit.asmedit.linemodel.file_text import LINE_BREAK, AsmPath, RawLin
 from pret_toolkit.asmedit.linemodel.line import LineId
 from pret_toolkit.asmedit.linemodel.parse import build_file, mint_line_ids, parse_asm_file
 
-from ..contract.reads import Unreadable
+from .reads import Unreadable
 
 #: A file of the tree that is not read as asm.
 DataPath = NewType("DataPath", str)
 TreePath: TypeAlias = AsmPath | DataPath
-#: A parsed file, the bytes written to it, or None when it is deleted.
+#: A parsed file, the bytes read or written, or None when it is deleted.
 _HeldVersion: TypeAlias = AsmFile | bytes | None
 
 
@@ -79,11 +80,22 @@ class LoadedTree(ParsedTree):
     def read_content(self, path: TreePath) -> bytes | None:
         """The bytes of the file, or None when there is none."""
         if path not in self._versions:
-            return self._read_disk(path)
+            found: bytes | None = self._read_disk(path)
+            if found is not None:
+                self._versions[path] = found
+            return found
         version: _HeldVersion = self._versions[path]
         if isinstance(version, AsmFile):
             return version.render_text().encode("utf-8")
         return version
+
+    def has_changed_on_disk(self, path: TreePath) -> bool:
+        """Whether the disk disagrees with the version held. False when none is held."""
+        if path not in self._versions:
+            return False
+        held: bytes | None = self.read_content(path)
+        on_disk: bytes | None = self._read_disk(path)
+        return on_disk != held
 
     def write_file(self, path: TreePath, content: bytes) -> None:
         self._versions[path] = content
@@ -107,12 +119,31 @@ class LoadedTree(ParsedTree):
             raise Unreadable(f"{path}: cannot be read: {unread}") from unread
 
     def _read_disk(self, path: TreePath) -> bytes | None:
-        if not self.has_file(path):
+        if not (self._root / path).is_file():
             return None
         try:
             return (self._root / path).read_bytes()
         except OSError as unread:
             raise Unreadable(f"{path}: cannot be read: {unread}") from unread
+
+
+class ReadOnlyTree(ParsedTree):
+    """The reads of another tree, at its current versions, and no way to change it."""
+
+    def __init__(self, tree: ParsedTree) -> None:
+        self._tree: ParsedTree = tree
+
+    def read_file(self, path: AsmPath) -> AsmFile:
+        return self._tree.read_file(path)
+
+    def measure_file(self, path: TreePath) -> int:
+        return self._tree.measure_file(path)
+
+    def has_file(self, path: TreePath) -> bool:
+        return self._tree.has_file(path)
+
+    def read_content(self, path: TreePath) -> bytes | None:
+        return self._tree.read_content(path)
 
 
 def _parse_content(path: AsmPath, content: bytes) -> AsmFile:

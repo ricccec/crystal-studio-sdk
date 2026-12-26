@@ -119,8 +119,6 @@ def read_line_ids(tree: Any, path: AsmPath) -> list[LineId]:
 
 # --------------------------------------------------------------------------- where the types are
 
-@expected_failure("the copy, its view and the types they speak in are exported by the contract"
-                  " and at the top of the SDK")
 def test_the_copy_types_are_exported_at_the_contract_and_the_sdk_top() -> None:
     for name in ("ParsedTree", "LoadedTree", "ReadOnlyTree", "TreePath", "DataPath",
                  "SavedFile"):
@@ -131,7 +129,6 @@ def test_the_copy_types_are_exported_at_the_contract_and_the_sdk_top() -> None:
             need(name in package.__all__, f"{name} is not in {package.__name__}.__all__")
 
 
-@expected_failure("the copy and its view both declare the read protocol they implement")
 def test_the_copy_and_the_view_declare_the_read_protocol() -> None:
     protocol: Any = fetch_files_name("ParsedTree")
     for name in ("LoadedTree", "ReadOnlyTree"):
@@ -141,8 +138,6 @@ def test_the_copy_and_the_view_declare_the_read_protocol() -> None:
 
 # --------------------------------------------------------------------------- one version a file
 
-@expected_failure("bytes read once are held: a change on disk does not change what the copy"
-                  " answers")
 def test_a_second_read_of_the_bytes_gives_the_version_first_read() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)
@@ -154,7 +149,6 @@ def test_a_second_read_of_the_bytes_gives_the_version_first_read() -> None:
         need_equal(second, FIRST_BLOCKS, "the second read, after the file changed on disk")
 
 
-@expected_failure("the lines of a file whose bytes were read come from the bytes held")
 def test_reading_the_lines_after_the_bytes_gives_the_version_first_read() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)
@@ -164,7 +158,6 @@ def test_reading_the_lines_after_the_bytes_gives_the_version_first_read() -> Non
         need_equal(lines, FIRST_TEXT, "the text parsed after the file changed on disk")
 
 
-@expected_failure("measuring a file holds the version measured")
 def test_measuring_a_file_holds_its_version() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)
@@ -176,7 +169,6 @@ def test_measuring_a_file_holds_its_version() -> None:
         need_equal(copy.read_content(blocks), FIRST_BLOCKS, "the bytes after measuring")
 
 
-@expected_failure("a file that is missing is not held: it is read once it appears")
 def test_a_file_missing_when_asked_for_is_read_once_it_appears() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)
@@ -189,7 +181,6 @@ def test_a_file_missing_when_asked_for_is_read_once_it_appears() -> None:
 
 # --------------------------------------------------------------------------- the disk moving on
 
-@expected_failure("a held file edited on disk is reported as changed, its size the same or not")
 def test_a_held_file_edited_on_disk_is_reported_changed() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)
@@ -202,7 +193,6 @@ def test_a_held_file_edited_on_disk_is_reported_changed() -> None:
         need_equal(copy.has_changed_on_disk(SCRIPT), True, "the edited script reported changed")
 
 
-@expected_failure("a held file deleted on disk is reported as changed")
 def test_a_held_file_deleted_on_disk_is_reported_changed() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)
@@ -211,7 +201,6 @@ def test_a_held_file_deleted_on_disk_is_reported_changed() -> None:
         need_equal(copy.has_changed_on_disk(SCRIPT), True, "the deleted file reported changed")
 
 
-@expected_failure("a file the copy holds as deleted, made again on disk, is reported as changed")
 def test_a_file_recreated_on_disk_after_the_copy_deleted_it_is_reported_changed() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)
@@ -221,8 +210,6 @@ def test_a_file_recreated_on_disk_after_the_copy_deleted_it_is_reported_changed(
         need_equal(copy.has_changed_on_disk(SCRIPT), True, "the recreated file reported changed")
 
 
-@expected_failure("a held file is not reported as changed while the disk agrees with it, however"
-                  " the copy came to hold it")
 def test_a_held_file_the_disk_still_agrees_with_is_not_reported_changed() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)
@@ -241,8 +228,6 @@ def test_a_held_file_the_disk_still_agrees_with_is_not_reported_changed() -> Non
                    "bytes written to disk and copy alike reported changed")
 
 
-@expected_failure("a file the copy does not hold is never reported as changed, and asking does"
-                  " not make the copy hold it")
 def test_a_file_the_copy_does_not_hold_is_not_reported_changed() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)
@@ -260,7 +245,6 @@ def test_a_file_the_copy_does_not_hold_is_not_reported_changed() -> None:
 
 # --------------------------------------------------------------------------- the view
 
-@expected_failure("the view has the four read methods and no method that changes the copy")
 def test_the_view_has_the_four_read_methods_and_no_method_that_changes_the_copy() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)
@@ -271,7 +255,6 @@ def test_the_view_has_the_four_read_methods_and_no_method_that_changes_the_copy(
         need_equal(public, list(READ_METHODS), "the public names of the view")
 
 
-@expected_failure("what is written to the copy is what the view reads")
 def test_a_write_to_the_copy_is_read_through_the_view() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)
@@ -290,7 +273,6 @@ def test_a_write_to_the_copy_is_read_through_the_view() -> None:
         need(view.has_file(made), "the view does not see a file the copy made")
 
 
-@expected_failure("what is deleted in the copy is gone from the view")
 def test_a_deletion_in_the_copy_is_seen_through_the_view() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)
@@ -301,7 +283,6 @@ def test_a_deletion_in_the_copy_is_seen_through_the_view() -> None:
         need_equal(view.read_content(blocks), None, "the bytes of a deleted file in the view")
 
 
-@expected_failure("what the view reads first is the version the copy holds, line ids included")
 def test_a_file_read_through_the_view_is_the_version_the_copy_holds() -> None:
     with small_tree() as root:
         copy: Any = build_copy(root)

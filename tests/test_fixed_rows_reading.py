@@ -42,7 +42,7 @@ from crystal_studio_sdk.mappings.fixed_rows.map_constants import (  # noqa: E402
     MapConstants,
 )
 from crystal_studio_sdk.mappings.mapping import MappedFields, build_problem_entry  # noqa: E402
-from crystal_studio_sdk.mappings.parsed_tree import LoadedTree, ParsedTree  # noqa: E402
+from crystal_studio_sdk.contract.files import LoadedTree, ParsedTree  # noqa: E402
 from crystal_studio_sdk.mappings.tables.table import Table  # noqa: E402
 
 # Imported by name: a type checker whose project root is elsewhere cannot resolve a sibling script.

@@ -16,8 +16,8 @@ from pret_toolkit.asmedit.linemodel.asm_file import AsmFile
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.patches import PatchError, TextPatch
 
+from ..contract.files import LoadedTree, ParsedTree, TreePath
 from .mapping import DeleteFile, FilePatch, WriteFile
-from .parsed_tree import LoadedTree, ParsedTree, TreePath
 
 _WholeFilePatch: TypeAlias = WriteFile | DeleteFile
 _WholeFilePatches: TypeAlias = dict[TreePath, _WholeFilePatch]

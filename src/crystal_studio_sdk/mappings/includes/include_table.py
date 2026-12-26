@@ -10,10 +10,10 @@ from pret_toolkit.asmedit.linemodel.line import Line, LineId
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 
+from ...contract.files import DataPath, ParsedTree
 from ...contract.names import MapLabel
 from ..mapping import (MAP_FIELD, EntityFieldMapping, FilePatch, MappedFields,
                        MappingRefused, build_problem_entry)
-from ..parsed_tree import DataPath, ParsedTree
 from ..rows.row_edits import find_editable_line
 from ..rows.row_lines import (find_label_id, holds_only_label, list_lines_after,
                               opens_with_label)

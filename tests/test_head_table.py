@@ -50,7 +50,7 @@ from crystal_studio_sdk.mappings.mapping import (  # noqa: E402
     MappedFields,
     MappingRefused,
 )
-from crystal_studio_sdk.mappings.parsed_tree import LoadedTree, ParsedTree  # noqa: E402
+from crystal_studio_sdk.contract.files import LoadedTree, ParsedTree  # noqa: E402
 from crystal_studio_sdk.mappings.tables.head_values import HeadValue, join_direction_flags  # noqa: E402
 from crystal_studio_sdk.mappings.tables.row_order import RowOrder  # noqa: E402
 from crystal_studio_sdk.mappings.tables.table import Table  # noqa: E402

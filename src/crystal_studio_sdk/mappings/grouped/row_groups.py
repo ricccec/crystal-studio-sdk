@@ -8,7 +8,7 @@ from typing import Protocol
 from pret_toolkit.asmedit.linemodel.line import Line
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 
-from ..parsed_tree import ParsedTree
+from ...contract.files import ParsedTree
 
 
 @dataclass(frozen=True)

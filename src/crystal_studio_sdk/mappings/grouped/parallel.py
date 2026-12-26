@@ -9,9 +9,9 @@ from dataclasses import dataclass
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues
 from pret_toolkit.asmedit.linemodel.macro_calls.pattern import parse_pattern
 
+from ...contract.files import ParsedTree
 from ...contract.names import MapLabel
 from ..mapping import MAP_FIELD, EntityFieldMapping, FilePatch, MappedFields
-from ..parsed_tree import ParsedTree
 from ..rows.row_reader import RowReader, list_shape_fields
 from .paired_edits import PairEditor
 from .paired_rows import (GROUP_FIELD, GroupPair, NamedRow, build_pair_entry, build_row_reader,

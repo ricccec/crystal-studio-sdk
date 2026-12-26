@@ -12,10 +12,10 @@ from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText
 from pret_toolkit.asmedit.linemodel.patches import ReplaceColumns
 
+from ...contract.files import ParsedTree
 from ...contract.names import MapLabel
 from ...contract.reads import Unreadable
 from ..mapping import EntityFieldMapping, FilePatch, MappedFields, MappingRefused
-from ..parsed_tree import ParsedTree
 from ..rows.row_edits import (
     build_file_patches,
     find_editable_line,

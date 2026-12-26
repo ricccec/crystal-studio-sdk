@@ -8,9 +8,9 @@ from typing import TypeAlias
 
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText
 
+from ..contract.files import ParsedTree
 from ..contract.names import MapLabel
 from .mapping import EntityFieldMapping, FilePatch, MappedFields, MappingRefused
-from .parsed_tree import ParsedTree
 from .rows.row_edits import strip_values
 
 ConcatPart: TypeAlias = tuple[EntityFieldMapping, FieldValues]    # a mapping and the fields it fixes

@@ -11,9 +11,9 @@ from pret_toolkit.asmedit.linemodel.line import Line
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText
 from pret_toolkit.asmedit.linemodel.patches import InsertLinesAfter
 
+from ...contract.files import DataPath, ParsedTree
 from ...contract.names import MapLabel
 from ..mapping import MAP_FIELD, FilePatch, MappingRefused, WriteFile
-from ..parsed_tree import DataPath, ParsedTree
 from ..rows.row_edits import find_indent, refuse_unknown_fields, strip_values
 from ..rows.row_lines import find_blank_line_above, find_line_word
 from .incbins import list_incbin_lines, list_naming_incbins, list_stacked_labels

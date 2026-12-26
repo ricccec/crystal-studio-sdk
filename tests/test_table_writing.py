@@ -49,7 +49,7 @@ from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_sdk.contract import MapLabel  # noqa: E402
 from crystal_studio_sdk.mappings.file_patches import apply_file_patches  # noqa: E402
 from crystal_studio_sdk.mappings.mapping import FilePatch, MappedFields, MappingRefused  # noqa: E402
-from crystal_studio_sdk.mappings.parsed_tree import LoadedTree  # noqa: E402
+from crystal_studio_sdk.contract.files import LoadedTree  # noqa: E402
 from crystal_studio_sdk.mappings.tables.head_values import HeadValue, join_direction_flags  # noqa: E402
 from crystal_studio_sdk.mappings.tables.row_order import RowOrder  # noqa: E402
 from crystal_studio_sdk.mappings.tables.table import Table  # noqa: E402

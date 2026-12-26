@@ -14,8 +14,8 @@ from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName
 from pret_toolkit.asmedit.linemodel.macro_calls.pattern import parse_pattern
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 
+from ...contract.files import ParsedTree
 from ...contract.reads import Unreadable
-from ..parsed_tree import ParsedTree
 from ..rows.row_lines import (find_label_id, find_line_word, holds_only_label,
                               list_lines_after)
 from .row_groups import RowGroup, RowGroups

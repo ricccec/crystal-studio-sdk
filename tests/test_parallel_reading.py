@@ -44,7 +44,7 @@ from crystal_studio_sdk.mappings.grouped.parallel import Parallel  # noqa: E402
 from crystal_studio_sdk.mappings.grouped.pointer_table import PointerTable  # noqa: E402
 from crystal_studio_sdk.mappings.grouped.row_groups import RowGroup, RowGroups  # noqa: E402
 from crystal_studio_sdk.mappings.mapping import MappedFields  # noqa: E402
-from crystal_studio_sdk.mappings.parsed_tree import LoadedTree  # noqa: E402
+from crystal_studio_sdk.contract.files import LoadedTree  # noqa: E402
 from crystal_studio_sdk.mappings.tables.table import Table  # noqa: E402
 
 # Imported by name: a type checker whose project root is elsewhere cannot resolve a sibling script.

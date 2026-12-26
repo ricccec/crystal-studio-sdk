@@ -12,10 +12,10 @@ from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, SourceTe
 from pret_toolkit.asmedit.linemodel.macro_calls.pattern import parse_pattern
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 
+from ...contract.files import ParsedTree
 from ...contract.names import MapLabel
 from ...contract.reads import Unreadable
 from ..mapping import MAP_FIELD, MappedFields
-from ..parsed_tree import ParsedTree
 from ..rows.row_reader import RowReader
 from .row_groups import RowGroup, RowGroups
 

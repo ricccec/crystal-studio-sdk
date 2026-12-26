@@ -48,7 +48,7 @@ from crystal_studio_sdk.mappings.mapping import (  # noqa: E402
     MappingRefused,
     WriteFile,
 )
-from crystal_studio_sdk.mappings.parsed_tree import (  # noqa: E402
+from crystal_studio_sdk.contract.files import (  # noqa: E402
     DataPath,
     LoadedTree,
     ParsedTree,

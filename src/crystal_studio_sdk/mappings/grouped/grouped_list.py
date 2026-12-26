@@ -10,8 +10,8 @@ from pret_toolkit.asmedit.linemodel.line import Line
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 from pret_toolkit.asmedit.linemodel.macro_calls.pattern import parse_pattern
 
+from ...contract.files import ParsedTree
 from ...contract.reads import Unreadable
-from ..parsed_tree import ParsedTree
 from ..rows.row_lines import find_line_word
 from .row_groups import RowGroup, RowGroups
 

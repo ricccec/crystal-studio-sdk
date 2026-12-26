@@ -13,8 +13,8 @@ from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldVal
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 from pret_toolkit.asmedit.linemodel.patches import TextPatch
 
+from ..contract.files import ParsedTree, TreePath
 from ..contract.names import MapLabel
-from .parsed_tree import ParsedTree, TreePath
 
 #: The field that says which map a line belongs to.
 MAP_FIELD: FieldName = FieldName("label")

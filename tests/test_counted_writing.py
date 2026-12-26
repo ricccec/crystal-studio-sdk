@@ -52,7 +52,7 @@ from crystal_studio_sdk.mappings.mapping import (  # noqa: E402
     MappedFields,
     MappingRefused,
 )
-from crystal_studio_sdk.mappings.parsed_tree import LoadedTree  # noqa: E402
+from crystal_studio_sdk.contract.files import LoadedTree  # noqa: E402
 
 # Imported by name: a type checker whose project root is elsewhere cannot resolve a sibling script.
 _declarations: ModuleType = importlib.import_module("counted_declarations")

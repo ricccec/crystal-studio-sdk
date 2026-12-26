@@ -7,9 +7,9 @@ from typing import Protocol
 
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, SourceText
 
+from ...contract.files import ParsedTree
 from ...contract.names import MapLabel
 from ...contract.reads import Unreadable
-from ..parsed_tree import ParsedTree
 from ..tables.table import Table
 
 

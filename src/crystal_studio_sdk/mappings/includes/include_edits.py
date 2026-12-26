@@ -10,10 +10,10 @@ from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldVal
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 from pret_toolkit.asmedit.linemodel.patches import RemoveLine, ReplaceColumns
 
+from ...contract.files import DataPath, ParsedTree
 from ...contract.names import MapLabel
 from ..mapping import (MAP_FIELD, DeleteFile, FilePatch, MappedFields, MappingRefused,
                        WriteFile)
-from ..parsed_tree import DataPath, ParsedTree
 from ..rows.row_edits import build_file_patches, strip_values
 from ..rows.row_lines import find_blank_line_above
 from .incbins import list_naming_incbins, list_stacked_labels

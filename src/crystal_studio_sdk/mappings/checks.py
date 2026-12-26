@@ -9,11 +9,11 @@ from pret_toolkit.asmedit.linemodel.file_text import AsmPath
 from pret_toolkit.asmedit.linemodel.line import Line, LineId
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText
 
+from ..contract.files import LoadedTree, SavedFile, TreePath
 from ..contract.names import MapLabel
 from ..contract.reads import Unreadable
 from .file_patches import apply_file_patches
 from .mapping import MAP_FIELD, EntityFieldMapping, FilePatch, MappedFields
-from .parsed_tree import LoadedTree, SavedFile, TreePath
 
 
 #: Put after a map's label to name the map an entry is added again for.

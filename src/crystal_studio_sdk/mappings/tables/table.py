@@ -15,9 +15,9 @@ from pret_toolkit.asmedit.linemodel.line import Line
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues
 
+from ...contract.files import ParsedTree
 from ...contract.names import MapLabel
 from ..mapping import EntityFieldMapping, FilePatch, MappedFields
-from ..parsed_tree import ParsedTree
 from ..rows.row_edits import find_indent
 from ..rows.row_reader import RowReader, list_shape_fields
 from .head_edits import HeadEditor

@@ -13,9 +13,9 @@ from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span
 
+from ...contract.files import ParsedTree
 from ...contract.names import MapLabel
 from ..mapping import EntityFieldMapping, FilePatch, MappedFields, MappingRefused
-from ..parsed_tree import ParsedTree
 from ..rows.row_lines import holds_only_local_label
 from ..rows.row_reader import RowReader, list_shape_fields
 from ..tables.head_values import HeadValue

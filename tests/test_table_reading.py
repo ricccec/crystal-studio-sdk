@@ -38,7 +38,7 @@ from pret_toolkit.asmedit.linemodel.parse import build_file, mint_line_ids  # no
 from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_sdk.contract import MapLabel, Unreadable  # noqa: E402
 from crystal_studio_sdk.mappings.mapping import MappedFields  # noqa: E402
-from crystal_studio_sdk.mappings.parsed_tree import LoadedTree  # noqa: E402
+from crystal_studio_sdk.contract.files import LoadedTree  # noqa: E402
 from crystal_studio_sdk.mappings.tables.table import Table  # noqa: E402
 
 # Imported by name: a type checker whose project root is elsewhere cannot resolve a sibling script.

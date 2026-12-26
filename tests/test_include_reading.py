@@ -40,7 +40,7 @@ from crystal_studio_sdk.contract.reads import Unreadable  # noqa: E402
 from crystal_studio_sdk.mappings.includes.include_table import IncludeTable  # noqa: E402
 from crystal_studio_sdk.mappings.includes.sections import SectionName  # noqa: E402
 from crystal_studio_sdk.mappings.mapping import MAP_FIELD, MappedFields  # noqa: E402
-from crystal_studio_sdk.mappings.parsed_tree import DataPath, LoadedTree, TreePath  # noqa: E402
+from crystal_studio_sdk.contract.files import DataPath, LoadedTree, TreePath  # noqa: E402
 
 # Imported by name: a type checker whose project root is elsewhere cannot resolve a sibling script.
 _declarations: ModuleType = importlib.import_module("include_declarations")
