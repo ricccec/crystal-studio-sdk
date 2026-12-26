@@ -19,7 +19,10 @@ from typing import Protocol, runtime_checkable
 from .attributes import Attributes, Link, Roof
 from .blocks import Blocks
 from .dialogue import TextPreview, TextRef
+from .entity import Entity
 from .events import MapTables
+from .names import EntityKind, MapConst, MapLabel
+from .schema import EntitySchema
 from .wild import WildMon
 
 
@@ -75,6 +78,30 @@ class Reads(Protocol):
 
     def texts(self, label: str) -> list[TextRef]:
         """Every string in the map's file, in source order."""
+
+
+@runtime_checkable
+class EntityReads(Protocol):
+    """A mounted tree's maps as entities: which kinds there are, what a kind's
+    rows hold, and one map's entries of a kind. Presence is all `isinstance`
+    checks here, as for `Reads`."""
+
+    def list_maps(self) -> dict[MapLabel, MapConst]:
+        """The catalog: file label -> map constant."""
+        ...
+
+    def list_schemas(self) -> tuple[EntitySchema, ...]:
+        """One schema for each kind the tree lists."""
+        ...
+
+    def list_entities(self, map: MapLabel, kind: EntityKind) -> list[Entity]:
+        """The map's entries of one kind. Raises `Unreadable`, with the reason,
+        rather than answering an empty list for entries it cannot read."""
+        ...
+
+    def read_blocks(self, map: MapLabel) -> Blocks:
+        """The map's shape, for drawing. Raises `Unreadable`."""
+        ...
 
 
 @runtime_checkable

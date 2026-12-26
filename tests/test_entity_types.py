@@ -115,14 +115,12 @@ def build_entity() -> Any:
 
 # --------------------------------------------------------------------------- names
 
-@expected_failure("a map's constant is a string type of its own")
 def test_a_map_constant_is_a_string_type_of_its_own() -> None:
     map_const: Any = fetch_contract_name("names", "MapConst")
     need_equal(getattr(map_const, "__supertype__", None), str, "what MapConst is made of")
     need_equal(map_const.__name__, "MapConst", "the name of MapConst")
 
 
-@expected_failure("the kinds of entity are a fixed list of eleven strings")
 def test_the_kinds_of_entity_are_eleven_fixed_strings() -> None:
     kind: Any = fetch_contract_name("names", "EntityKind")
     need(issubclass(kind, StrEnum), "EntityKind is not a StrEnum")
@@ -134,7 +132,6 @@ def test_the_kinds_of_entity_are_eleven_fixed_strings() -> None:
     }, "the members of EntityKind")
 
 
-@expected_failure("the contract names a field and its value with the toolkit's own types")
 def test_the_names_of_a_field_and_its_value_are_the_toolkits_own() -> None:
     for name in ("FieldName", "SourceText", "FieldValues"):
         found: object = fetch_contract_name("names", name)
@@ -144,7 +141,6 @@ def test_the_names_of_a_field_and_its_value_are_the_toolkits_own() -> None:
 
 # --------------------------------------------------------------------------- schemas
 
-@expected_failure("a field's type is one of the five boxes a form draws")
 def test_a_field_type_is_one_of_five_boxes() -> None:
     field_type: Any = fetch_contract_name("schema", "FieldType")
     need(issubclass(field_type, StrEnum), "FieldType is not a StrEnum")
@@ -153,7 +149,6 @@ def test_a_field_type_is_one_of_five_boxes() -> None:
                        "FIXED": "fixed"}, "the members of FieldType")
 
 
-@expected_failure("a field has a name, a label and a type, and is required unless it says not")
 def test_a_field_is_required_unless_it_says_otherwise() -> None:
     field_record: Any = fetch_contract_name("schema", "Field")
     field_type: Any = fetch_contract_name("schema", "FieldType")
@@ -163,13 +158,11 @@ def test_a_field_is_required_unless_it_says_otherwise() -> None:
                  "required": bool})
 
 
-@expected_failure("a field cannot be changed after it is built")
 def test_a_field_cannot_be_changed_after_it_is_built() -> None:
     field: Any = build_field()
     need_frozen(field, "label", "Other")
 
 
-@expected_failure("a schema holds a kind, its fields, whether it has a position and is editable")
 def test_a_schema_says_its_kind_fields_position_and_whether_it_is_editable() -> None:
     schema: Any = fetch_contract_name("schema", "EntitySchema")
     field_record: Any = fetch_contract_name("schema", "Field")
@@ -181,13 +174,11 @@ def test_a_schema_says_its_kind_fields_position_and_whether_it_is_editable() -> 
                  "editable": bool})
 
 
-@expected_failure("a schema is editable unless it says otherwise")
 def test_a_schema_is_editable_unless_it_says_otherwise() -> None:
     schema: Any = build_schema()
     need_equal(schema.editable, True, "editable of a schema that does not say")
 
 
-@expected_failure("a schema cannot be changed after it is built")
 def test_a_schema_cannot_be_changed_after_it_is_built() -> None:
     schema: Any = build_schema()
     need_frozen(schema, "editable", False)
@@ -195,7 +186,6 @@ def test_a_schema_cannot_be_changed_after_it_is_built() -> None:
 
 # --------------------------------------------------------------------------- entities
 
-@expected_failure("an entity holds a kind, a ref and values, and may hold problems and a warning")
 def test_an_entity_holds_its_kind_ref_values_problems_and_warning() -> None:
     entity: Any = fetch_contract_name("entity", "Entity")
     kind: Any = fetch_contract_name("names", "EntityKind")
@@ -206,14 +196,12 @@ def test_an_entity_holds_its_kind_ref_values_problems_and_warning() -> None:
                  "problems": tuple[str, ...], "warning": str})
 
 
-@expected_failure("an entity has no problem and no warning unless it is given one")
 def test_an_entity_has_no_problem_and_no_warning_unless_given_one() -> None:
     entity: Any = build_entity()
     need_equal(entity.problems, (), "problems of an entity that was given none")
     need_equal(entity.warning, "", "warning of an entity that was given none")
 
 
-@expected_failure("an entity cannot be changed after it is built")
 def test_an_entity_cannot_be_changed_after_it_is_built() -> None:
     entity: Any = build_entity()
     need_frozen(entity, "warning", "past the count byte")
@@ -226,7 +214,6 @@ def list_public_methods(protocol: type) -> set[str]:
             if not name.startswith("_") and callable(value)}
 
 
-@expected_failure("the entity reader asks four questions, and the map reader nine")
 def test_the_entity_reader_asks_four_questions_and_reads_asks_nine() -> None:
     reader: Any = fetch_contract_name("reads", "EntityReads")
     need(getattr(reader, "_is_protocol", False), "EntityReads is not a Protocol")
@@ -240,7 +227,6 @@ def test_the_entity_reader_asks_four_questions_and_reads_asks_nine() -> None:
                "what Reads asks")
 
 
-@expected_failure("each question of the entity reader takes and returns the contract's types")
 def test_each_question_of_the_entity_reader_has_its_signature() -> None:
     reader: Any = fetch_contract_name("reads", "EntityReads")
     kind: Any = fetch_contract_name("names", "EntityKind")
@@ -271,7 +257,6 @@ EXPORTED: dict[str, str] = {
 }
 
 
-@expected_failure("the entity names are at the contract and the SDK's top, Field the form's")
 def test_entity_names_are_at_the_contract_and_the_sdk_top_and_field_is_the_forms() -> None:
     for name, module in EXPORTED.items():
         defined: object = fetch_contract_name(module, name)

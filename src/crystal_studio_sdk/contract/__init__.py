@@ -9,16 +9,19 @@ Two halves. The **nouns** are what a Gen-2 map is made of: the six lists of
 things standing on it (:mod:`.events`), the header, its edges and its roof
 (:mod:`.attributes`), its shape (:mod:`.blocks`), its encounters (:mod:`.wild`),
 its dialogue (:mod:`.dialogue`), and the opaque handle that names any one of
-them (:mod:`.ref`). The **questions** are the capabilities an adapter declares.
+them (:mod:`.ref`). Any one of those can also be told as an **entity**: its
+kind and its field values (:mod:`.entity`), under a schema that says which
+fields a kind has (:mod:`.schema`). The **questions** are the capabilities an
+adapter declares.
 
 A capability an adapter does not implement degrades to *absence* on the other
 side — no lint panel, no boot key, no edit forms. Never a crash, and never an
 `if <hack name>`.
 
-The only thing this package imports beyond the standard library is
-`pret_toolkit.shared`, because facts such as a coordinate tile and a colour are
-Gen-2's and already live there, and that library cannot depend on this one
-without turning the arrow round.
+Beyond the standard library this package imports only `pret_toolkit.shared`,
+where facts such as a coordinate tile and a colour already live because they are
+Gen-2's, and the toolkit's names for what a macro line carries. That library
+cannot depend on this one without turning the arrow round.
 """
 
 from __future__ import annotations
@@ -33,24 +36,29 @@ from .choices import (BLOCK_SECTIONS, BLOCKS, CLASSES, DIRECTIONS,
                       SPRITES, TILESETS, TIMES, TMHMS, TREES)
 from .diagnostic import Diagnostic, Severity
 from .dialogue import Measured, TextPreview, TextRef
+from .entity import Entity
 from .events import MapTables, Npc, Prop, Signpost, Trainer, Trigger, Warp
 from .hack import Hack
 from .lints import Lints
-from .names import MapLabel
+from .names import (EntityKind, FieldName, FieldValues, MapConst, MapLabel,
+                    SourceText)
 from .plays import PlayError, Plays
-from .reads import Measures, Reads, Sketches, Unreadable
+from .reads import EntityReads, Measures, Reads, Sketches, Unreadable
 from .ref import ADD, Ref, add_ref
+from .schema import EntitySchema, FieldType
 from .wild import WildMon
 from .writes import Refused, Writes
 
 __all__ = ["ADD", "Action", "ActionError", "Attributes", "BLOCKS",
            "BLOCK_SECTIONS", "Blocks", "CLASSES", "DIRECTIONS", "Diagnostic",
-           "FACINGS", "FISHGROUPS", "FLAGS", "Field", "GROUPS", "Hack",
-           "ITEMS", "LANDMARKS", "Link", "Lints", "MAPS", "MOVEMENTS", "MUSIC",
-           "MapLabel", "MapTables", "Measured", "Measures", "Npc", "PALETTES",
-           "PARTIES", "PERMISSIONS", "PlayError", "Plays", "Prop", "Reads",
-           "Ref", "Refused", "Result", "Rgb", "Roof", "SCRIPT_SECTIONS",
-           "SIGNS", "SPRITES", "Severity", "Signpost", "Sketch", "Sketches",
-           "Swatch", "TILESETS", "TIMES", "TMHMS", "TREES", "TextPreview",
-           "TextRef", "UNSAID", "Trainer", "Trigger", "Unreadable", "Warp",
-           "WildMon", "Writes", "add_ref"]
+           "Entity", "EntityKind", "EntityReads", "EntitySchema", "FACINGS",
+           "FISHGROUPS", "FLAGS", "Field", "FieldName", "FieldType",
+           "FieldValues", "GROUPS", "Hack", "ITEMS", "LANDMARKS", "Link",
+           "Lints", "MAPS", "MOVEMENTS", "MUSIC", "MapConst", "MapLabel",
+           "MapTables", "Measured", "Measures", "Npc", "PALETTES", "PARTIES",
+           "PERMISSIONS", "PlayError", "Plays", "Prop", "Reads", "Ref",
+           "Refused", "Result", "Rgb", "Roof", "SCRIPT_SECTIONS", "SIGNS",
+           "SPRITES", "Severity", "Signpost", "Sketch", "Sketches",
+           "SourceText", "Swatch", "TILESETS", "TIMES", "TMHMS", "TREES",
+           "TextPreview", "TextRef", "UNSAID", "Trainer", "Trigger",
+           "Unreadable", "Warp", "WildMon", "Writes", "add_ref"]
