@@ -26,6 +26,9 @@ from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+import crystal_studio_sdk  # noqa: E402
+import crystal_studio_sdk.contract as contract  # noqa: E402
+from crystal_studio_sdk.contract import conformance  # noqa: E402
 from crystal_studio_sdk.contract import (UNSAID, Attributes, Blocks, Entity,  # noqa: E402
                                          EntityKind, EntityReads, EntitySchema,
                                          FieldName, Link, MapConst, MapLabel, MapTables,
@@ -549,6 +552,53 @@ def test_a_roof_the_source_cannot_supply_says_why() -> None:
     for roof, expected in cases:
         reader: EntityReads = build_reader(Records(roof=roof))
         need_equal(list_values(reader, "roof"), [expected], f"the values of {roof}")
+
+
+# --------------------------------------------------------------------------- what Reads asks
+
+#: The questions of a mounted tree's reader.
+QUESTIONS = ["list_entities", "list_maps", "list_schemas", "read_blocks", "texts"]
+
+
+@expected_failure("Reads asks for maps, schemas, entities, blocks and texts, and nothing "
+                  "older")
+def test_reads_asks_for_entities_blocks_and_texts_alone() -> None:
+    reads: type = getattr(contract, "Reads")
+    asked: list[str] = conformance.protocol_methods(reads)
+    need_equal(asked, QUESTIONS, "what Reads asks")
+
+
+@expected_failure("a reader answering those questions and no record read is a Reads")
+def test_a_reader_answering_those_questions_alone_is_a_reads() -> None:
+    class Answering:
+        def list_maps(self) -> dict[MapLabel, MapConst]: return {}
+        def list_schemas(self) -> tuple[EntitySchema, ...]: return ()
+        def list_entities(self, map: MapLabel, kind: EntityKind) -> list[Entity]: return []
+        def read_blocks(self, map: MapLabel) -> Blocks: return build_blocks()
+        def texts(self, label: str) -> list[object]: return []
+
+    reads: type = getattr(contract, "Reads")
+    reader: Answering = Answering()
+    problems: list[conformance.Problem] = conformance.check_protocol(reader, reads)
+    need_equal([str(p) for p in problems], [], "what a reader of entities lacks of Reads")
+    need(isinstance(reader, reads), "a reader of entities is not a Reads")
+
+
+@expected_failure("a record reader answering with entities declares that it is a Reads")
+def test_a_record_entity_reader_declares_reads() -> None:
+    reads: type = getattr(contract, "Reads")
+    bases: tuple[type, ...] = fetch_record_entity_reads().__mro__
+    need(reads in bases, f"Reads is not among {[base.__name__ for base in bases]}")
+
+
+@expected_failure("the separate reader of entities is gone, its questions being those of "
+                  "Reads")
+def test_there_is_no_reader_of_entities_beside_reads() -> None:
+    for package in (contract, crystal_studio_sdk):
+        need(not hasattr(package, "EntityReads"),
+             f"{package.__name__}.EntityReads is still there")
+        need("EntityReads" not in package.__all__,
+             f"{package.__name__}.__all__ still names EntityReads")
 
 
 # --------------------------------------------------------------------------- runner
