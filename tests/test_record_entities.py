@@ -30,9 +30,9 @@ import crystal_studio_sdk  # noqa: E402
 import crystal_studio_sdk.contract as contract  # noqa: E402
 from crystal_studio_sdk.contract import conformance  # noqa: E402
 from crystal_studio_sdk.contract import (UNSAID, Attributes, Blocks, Entity,  # noqa: E402
-                                         EntityKind, EntityReads, EntitySchema,
+                                         EntityKind, EntitySchema,
                                          FieldName, Link, MapConst, MapLabel, MapTables,
-                                         Npc, Prop, Ref,
+                                         Npc, Prop, Reads, Ref,
                                          Roof, Signpost, Trainer, Trigger, Unreadable,
                                          Warp, WildMon)
 from crystal_studio_sdk.contract.schema import Field  # noqa: E402
@@ -189,23 +189,23 @@ def fetch_record_entity_reads() -> type:
     return cast(type, getattr(loaded, "RecordEntityReads"))
 
 
-def build_reader(records: Records) -> EntityReads:
+def build_reader(records: Records) -> Reads:
     bases: tuple[type, ...] = (FakeRecords, fetch_record_entity_reads())
     reader_class: Any = type("FakeReader", bases, {})
     return reader_class(records)
 
 
-def list_entities(reader: EntityReads, kind: str) -> list[Entity]:
+def list_entities(reader: Reads, kind: str) -> list[Entity]:
     return reader.list_entities(MAP_LABEL, EntityKind(kind))
 
 
-def read_schema(reader: EntityReads, kind: str) -> EntitySchema:
+def read_schema(reader: Reads, kind: str) -> EntitySchema:
     found: dict[str, EntitySchema] = {str(s.kind): s for s in reader.list_schemas()}
     need(kind in found, f"list_schemas has no schema for {kind!r}")
     return found[kind]
 
 
-def label_values(reader: EntityReads, entity: Entity) -> LabelledValues:
+def label_values(reader: Reads, entity: Entity) -> LabelledValues:
     """The entity's values by field label, after checking they fit its schema."""
     kind: str = str(entity.kind)
     schema: EntitySchema = read_schema(reader, kind)
@@ -218,13 +218,13 @@ def label_values(reader: EntityReads, entity: Entity) -> LabelledValues:
     return {f.label: entity.values[f.name] for f in schema.fields if f.name in entity.values}
 
 
-def show_entities(reader: EntityReads, kind: str) -> list[tuple[str, Ref, LabelledValues, str]]:
+def show_entities(reader: Reads, kind: str) -> list[tuple[str, Ref, LabelledValues, str]]:
     """Each entity of the kind: its kind, ref, labelled values and warning."""
     return [(str(e.kind), e.ref, label_values(reader, e), e.warning)
             for e in list_entities(reader, kind)]
 
 
-def list_values(reader: EntityReads, kind: str) -> list[LabelledValues]:
+def list_values(reader: Reads, kind: str) -> list[LabelledValues]:
     return [values for _, _, values, _ in show_entities(reader, kind)]
 
 
@@ -232,12 +232,12 @@ def list_values(reader: EntityReads, kind: str) -> list[LabelledValues]:
 
 def test_a_record_reader_is_an_entity_reader() -> None:
     reader: object = cast(object, build_reader(Records()))
-    need(isinstance(reader, EntityReads),
-         "RecordEntityReads does not answer every question of EntityReads")
+    need(isinstance(reader, Reads),
+         "RecordEntityReads does not answer every question of Reads")
 
 
 def test_the_maps_listed_are_the_catalog() -> None:
-    reader: EntityReads = build_reader(Records())
+    reader: Reads = build_reader(Records())
     need_equal(reader.list_maps(), {MAP_LABEL: MAP_CONST}, "list_maps()")
 
 
@@ -245,7 +245,7 @@ def test_the_blocks_are_the_geometry_and_its_refusal_comes_out() -> None:
     records: Records = Records()
     need_equal(build_reader(records).read_blocks(MAP_LABEL), records.geometry,
                "read_blocks()")
-    refusing: EntityReads = build_reader(Records(geometry_refusal="TownA.blk does not exist."))
+    refusing: Reads = build_reader(Records(geometry_refusal="TownA.blk does not exist."))
     try:
         refusing.read_blocks(MAP_LABEL)
     except Unreadable as exc:
@@ -264,7 +264,7 @@ def test_ten_kinds_are_listed_in_tab_order() -> None:
 
 
 def test_fields_are_labelled_and_ordered_as_the_studios_columns() -> None:
-    reader: EntityReads = build_reader(Records())
+    reader: Reads = build_reader(Records())
     for kind, expected in SCHEMAS.items():
         fields: tuple[Field, ...] = read_schema(reader, kind).fields
         need_equal([f.label for f in fields], [label for label, _ in expected],
@@ -274,7 +274,7 @@ def test_fields_are_labelled_and_ordered_as_the_studios_columns() -> None:
 
 
 def test_each_field_has_its_type() -> None:
-    reader: EntityReads = build_reader(Records())
+    reader: Reads = build_reader(Records())
     for kind, expected in SCHEMAS.items():
         found: list[tuple[str, str]] = [(f.label, str(f.type))
                                         for f in read_schema(reader, kind).fields]
@@ -282,7 +282,7 @@ def test_each_field_has_its_type() -> None:
 
 
 def test_only_the_fields_an_entry_may_be_without_are_optional() -> None:
-    reader: EntityReads = build_reader(Records())
+    reader: Reads = build_reader(Records())
     for kind in SCHEMAS:
         optional: set[str] = {f.label for f in read_schema(reader, kind).fields
                               if not f.required}
@@ -290,14 +290,14 @@ def test_only_the_fields_an_entry_may_be_without_are_optional() -> None:
 
 
 def test_roofs_and_wild_slots_alone_are_read_only() -> None:
-    reader: EntityReads = build_reader(Records())
+    reader: Reads = build_reader(Records())
     for kind in SCHEMAS:
         need_equal(read_schema(reader, kind).editable, kind not in READ_ONLY,
                    f"editable of {kind}")
 
 
 def test_the_six_kinds_standing_on_a_map_have_a_position() -> None:
-    reader: EntityReads = build_reader(Records())
+    reader: Reads = build_reader(Records())
     for kind in SCHEMAS:
         need_equal(read_schema(reader, kind).has_position, kind in POSITIONED,
                    f"has_position of {kind}")
@@ -308,7 +308,7 @@ def test_the_six_kinds_standing_on_a_map_have_a_position() -> None:
 def test_each_npc_is_an_entity_with_the_strings_the_table_shows() -> None:
     full: Npc = Npc("handle-a", 0, 4, 5, "GRAMPS", "STANDING_DOWN", "Hello", "-1")
     silent: Npc = Npc("handle-b", 1, 6, 7, "", "", "", "")
-    reader: EntityReads = build_reader(Records(tables=build_tables(npcs=[full, silent])))
+    reader: Reads = build_reader(Records(tables=build_tables(npcs=[full, silent])))
     need_equal(show_entities(reader, "npc"), [
         ("npc", Ref("npc", "handle-a"),
          {"#": "0", "y": "4", "x": "5", "sprite": "GRAMPS", "movement": "STANDING_DOWN",
@@ -322,7 +322,7 @@ def test_each_npc_is_an_entity_with_the_strings_the_table_shows() -> None:
 def test_each_trainer_is_an_entity_with_empty_strings_for_what_it_lacks() -> None:
     full: Trainer = Trainer("t-a", 2, 4, 5, "LASS", "YOUNGSTER", "1", "3", "EVENT_BEAT")
     bare: Trainer = Trainer("t-b", 3, 6, 7, "LASS", "", "", "", "")
-    reader: EntityReads = build_reader(Records(tables=build_tables(trainers=[full, bare])))
+    reader: Reads = build_reader(Records(tables=build_tables(trainers=[full, bare])))
     need_equal(show_entities(reader, "trainer"), [
         ("trainer", Ref("trainer", "t-a"),
          {"#": "2", "y": "4", "x": "5", "sprite": "LASS", "class": "YOUNGSTER",
@@ -336,7 +336,7 @@ def test_each_trainer_is_an_entity_with_empty_strings_for_what_it_lacks() -> Non
 def test_each_prop_is_an_entity_with_empty_strings_for_what_it_lacks() -> None:
     ball: Prop = Prop("p-a", 0, 1, 2, "itemball", "POTION", "2", "EVENT_BALL")
     rock: Prop = Prop("p-b", 1, 3, 4, "rock", "", "", "")
-    reader: EntityReads = build_reader(Records(tables=build_tables(props=[ball, rock])))
+    reader: Reads = build_reader(Records(tables=build_tables(props=[ball, rock])))
     need_equal(show_entities(reader, "prop"), [
         ("prop", Ref("prop", "p-a"),
          {"#": "0", "y": "1", "x": "2", "kind": "itemball", "what": "POTION", "qty": "2",
@@ -350,7 +350,7 @@ def test_each_prop_is_an_entity_with_empty_strings_for_what_it_lacks() -> None:
 def test_each_sign_is_an_entity_whose_ref_names_a_signpost() -> None:
     sign: Signpost = Signpost("s-a", 0, 1, 2, "READ", "TownSign")
     blank: Signpost = Signpost("s-b", 1, 3, 4, "", "")
-    reader: EntityReads = build_reader(Records(tables=build_tables(signposts=[sign, blank])))
+    reader: Reads = build_reader(Records(tables=build_tables(signposts=[sign, blank])))
     need_equal(show_entities(reader, "sign"), [
         ("sign", Ref("signpost", "s-a"),
          {"#": "0", "y": "1", "x": "2", "kind": "READ", "points at": "TownSign"}, ""),
@@ -362,7 +362,7 @@ def test_each_sign_is_an_entity_whose_ref_names_a_signpost() -> None:
 def test_a_warp_is_numbered_from_one() -> None:
     door: Warp = Warp("w-a", 0, 1, 2, "ROUTE_29", "3")
     nowhere: Warp = Warp("w-b", 1, 3, 4, "", "")
-    reader: EntityReads = build_reader(Records(tables=build_tables(warps=[door, nowhere])))
+    reader: Reads = build_reader(Records(tables=build_tables(warps=[door, nowhere])))
     need_equal(show_entities(reader, "warp"), [
         ("warp", Ref("warp", "w-a"),
          {"#": "1", "y": "1", "x": "2", "to map": "ROUTE_29", "their warp #": "3"}, ""),
@@ -374,7 +374,7 @@ def test_a_warp_is_numbered_from_one() -> None:
 def test_each_trigger_is_an_entity_with_empty_strings_for_what_it_lacks() -> None:
     fires: Trigger = Trigger("x-a", 0, 1, 2, "$0", "TownScript")
     idle: Trigger = Trigger("x-b", 1, 3, 4, "$1", "")
-    reader: EntityReads = build_reader(Records(tables=build_tables(triggers=[fires, idle])))
+    reader: Reads = build_reader(Records(tables=build_tables(triggers=[fires, idle])))
     need_equal(show_entities(reader, "trigger"), [
         ("trigger", Ref("trigger", "x-a"),
          {"#": "0", "scene": "$0", "y": "1", "x": "2", "runs": "TownScript"}, ""),
@@ -385,7 +385,7 @@ def test_each_trigger_is_an_entity_with_empty_strings_for_what_it_lacks() -> Non
 
 def test_a_coordinate_that_is_not_a_number_is_empty() -> None:
     npc: Npc = Npc("h", 0, None, None, "GRAMPS", "STILL", "", "")
-    reader: EntityReads = build_reader(Records(tables=build_tables(npcs=[npc])))
+    reader: Reads = build_reader(Records(tables=build_tables(npcs=[npc])))
     values: list[LabelledValues] = list_values(reader, "npc")
     need_equal([(v["y"], v["x"]) for v in values], [("", "")], "the coordinates")
 
@@ -399,7 +399,7 @@ def test_an_entry_past_the_count_byte_carries_a_warning() -> None:
         signposts=[Signpost("s", 0, 1, 1, "", "", undeclared=True)],
         warps=[Warp("w", 0, 1, 1, "", "", undeclared=True)],
         triggers=[Trigger("x", 0, 1, 1, "", "", undeclared=True)])
-    reader: EntityReads = build_reader(Records(tables=tables))
+    reader: Reads = build_reader(Records(tables=tables))
     found: dict[str, list[str]] = {
         kind: [e.warning for e in list_entities(reader, kind)] for kind in POSITIONED}
     need_equal(found, {"npc": ["", PAST_COUNT], "trainer": [PAST_COUNT],
@@ -414,7 +414,7 @@ def test_lists_that_cannot_be_read_are_refused_and_the_rest_still_answers() -> N
                                connections=[Link("north", "ROUTE_29", 0)],
                                wild={"grass": {"day": [WildMon(2, "PIDGEY")]}},
                                roof=Roof(group=3))
-    reader: EntityReads = build_reader(records)
+    reader: Reads = build_reader(records)
     for kind in POSITIONED:
         try:
             found: list[Entity] = list_entities(reader, kind)
@@ -427,7 +427,7 @@ def test_lists_that_cannot_be_read_are_refused_and_the_rest_still_answers() -> N
 
 
 def test_asking_for_text_is_an_error() -> None:
-    reader: EntityReads = build_reader(Records())
+    reader: Reads = build_reader(Records())
     need("text" not in [str(s.kind) for s in reader.list_schemas()],
          "list_schemas lists text")
     try:
@@ -441,7 +441,7 @@ def test_asking_for_text_is_an_error() -> None:
 
 def test_connections_are_sorted_and_lack_what_the_source_does_not_write() -> None:
     links: list[Link] = [Link("west", "ROUTE_30", -5), Link("north", "ROUTE_29", 0)]
-    reader: EntityReads = build_reader(Records(connections=links))
+    reader: Reads = build_reader(Records(connections=links))
     need_equal(show_entities(reader, "connection"), [
         ("connection", Ref("connection", key="north"),
          {"direction": "north", "to map": "ROUTE_29", "offset": "0"}, ""),
@@ -455,7 +455,7 @@ def test_a_connection_carries_the_columns_the_source_writes() -> None:
                          Link("north", "B", offset=4, coord=1, strip=9),
                          Link("south", "C", offset=3, coord=3, strip=9),
                          Link("west", "D", offset=1, coord=0)]
-    reader: EntityReads = build_reader(Records(connections=links))
+    reader: Reads = build_reader(Records(connections=links))
     need_equal(list_values(reader, "connection"), [
         {"direction": "east", "to map": "A", "coord": "7", "offset": "2", "strip": "9",
          "delta": "+5"},
@@ -475,7 +475,7 @@ def test_each_wild_mon_is_a_slot_that_names_its_table_and_time() -> None:
                   "day": [WildMon(4, "HOOTHOOT")]},
         "water": {"any": [WildMon(20, "TENTACOOL")]},
     }
-    reader: EntityReads = build_reader(Records(wild=wild))
+    reader: Reads = build_reader(Records(wild=wild))
     ref: Ref = Ref("wild_slot")
     need_equal(show_entities(reader, "wild_slot"), [
         ("wild_slot", ref, {"table": "grass", "time": "morn", "#": "1", "level": "2",
@@ -498,7 +498,7 @@ def test_the_map_is_one_entity_with_the_strings_of_the_attributes_table() -> Non
         phone="1", border_block="$5", blk="maps/TownA.blk",
         banks={"block data": "$2A   in “Blocks”", "script": "",
                "secondary header": "$25   in “Headers”"})
-    reader: EntityReads = build_reader(Records(attributes=attributes))
+    reader: Reads = build_reader(Records(attributes=attributes))
     need_equal(show_entities(reader, "map"), [("map", Ref("map"), {
         "Label": "TownA", "Map id": "TOWN_A", "Group": "3  (map 7 within it)",
         "Size": "9 × 10 blocks", "Blocks": "maps/TownA.blk", "Tileset": "TILESET_JOHTO",
@@ -511,7 +511,7 @@ def test_the_map_is_one_entity_with_the_strings_of_the_attributes_table() -> Non
 
 def test_a_header_value_the_source_does_not_say_is_empty() -> None:
     attributes: Attributes = build_attributes(phone=UNSAID)
-    reader: EntityReads = build_reader(Records(attributes=attributes))
+    reader: Reads = build_reader(Records(attributes=attributes))
     need_equal(list_values(reader, "map"), [{
         "Label": "TownA", "Map id": "TOWN_A", "Group": "3  (map 7 within it)",
         "Size": "9 × 10 blocks", "Blocks": "", "Tileset": "", "Permission": "",
@@ -523,14 +523,14 @@ def test_a_header_value_the_source_does_not_say_is_empty() -> None:
 # --------------------------------------------------------------------------- the roof
 
 def test_a_map_in_no_roof_group_has_no_roof_entity() -> None:
-    reader: EntityReads = build_reader(Records(roof=None))
+    reader: Reads = build_reader(Records(roof=None))
     need_equal(list_entities(reader, "roof"), [], "the roof entities")
 
 
 def test_a_roof_is_one_entity_with_the_rows_of_the_roof_table() -> None:
     roof: Roof = Roof(group=3, tiles=1, tile_file="gfx/roofs/1.png",
                       colors=("#000001", "#000002", "#000003", "#000004"), mislabelled=0)
-    reader: EntityReads = build_reader(Records(roof=roof))
+    reader: Reads = build_reader(Records(roof=roof))
     need_equal(show_entities(reader, "roof"), [("roof", Ref("roof"), {
         "Group": "3", "Roof tiles": "gfx/roofs/1.png", "Morn / day": "#000001   #000002",
         "Nite": "#000003   #000004",
@@ -550,7 +550,7 @@ def test_a_roof_the_source_cannot_supply_says_why() -> None:
                   "engine still indexes it, so it reads whatever assembles after the table."}),
     ]
     for roof, expected in cases:
-        reader: EntityReads = build_reader(Records(roof=roof))
+        reader: Reads = build_reader(Records(roof=roof))
         need_equal(list_values(reader, "roof"), [expected], f"the values of {roof}")
 
 
@@ -560,15 +560,12 @@ def test_a_roof_the_source_cannot_supply_says_why() -> None:
 QUESTIONS = ["list_entities", "list_maps", "list_schemas", "read_blocks", "texts"]
 
 
-@expected_failure("Reads asks for maps, schemas, entities, blocks and texts, and nothing "
-                  "older")
 def test_reads_asks_for_entities_blocks_and_texts_alone() -> None:
     reads: type = getattr(contract, "Reads")
     asked: list[str] = conformance.protocol_methods(reads)
     need_equal(asked, QUESTIONS, "what Reads asks")
 
 
-@expected_failure("a reader answering those questions and no record read is a Reads")
 def test_a_reader_answering_those_questions_alone_is_a_reads() -> None:
     class Answering:
         def list_maps(self) -> dict[MapLabel, MapConst]: return {}
@@ -584,15 +581,12 @@ def test_a_reader_answering_those_questions_alone_is_a_reads() -> None:
     need(isinstance(reader, reads), "a reader of entities is not a Reads")
 
 
-@expected_failure("a record reader answering with entities declares that it is a Reads")
 def test_a_record_entity_reader_declares_reads() -> None:
     reads: type = getattr(contract, "Reads")
     bases: tuple[type, ...] = fetch_record_entity_reads().__mro__
     need(reads in bases, f"Reads is not among {[base.__name__ for base in bases]}")
 
 
-@expected_failure("the separate reader of entities is gone, its questions being those of "
-                  "Reads")
 def test_there_is_no_reader_of_entities_beside_reads() -> None:
     for package in (contract, crystal_studio_sdk):
         need(not hasattr(package, "EntityReads"),

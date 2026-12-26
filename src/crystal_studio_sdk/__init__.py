@@ -13,7 +13,7 @@ from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine
 
 from .contract import (
     ADD, Action, ActionError, Attributes, BLOCKS, BLOCK_SECTIONS, Blocks,
-    CLASSES, DIRECTIONS, Diagnostic, Entity, EntityKind, EntityReads,
+    CLASSES, DIRECTIONS, Diagnostic, Entity, EntityKind,
     EntitySchema, FACINGS, FISHGROUPS, FLAGS, Field, FieldName, FieldType,
     FieldValues, GROUPS, Hack, ITEMS, LANDMARKS, Link, Lints, MAPS, MOVEMENTS,
     MUSIC, MapConst, MapLabel, MapTables, Measured, Measures, Npc, PALETTES,
@@ -25,7 +25,7 @@ from .contract import (
 
 __all__ = ["ADD", "Action", "ActionError", "Attributes", "BLOCKS",
            "BLOCK_SECTIONS", "Blocks", "CLASSES", "DIRECTIONS", "Diagnostic",
-           "Entity", "EntityKind", "EntityReads", "EntitySchema", "FACINGS",
+           "Entity", "EntityKind", "EntitySchema", "FACINGS",
            "FISHGROUPS", "FLAGS", "Field", "FieldName", "FieldType",
            "FieldValues", "GROUPS", "Hack", "ITEMS", "LANDMARKS", "Link",
            "Lints", "MAPS", "MOVEMENTS", "MUSIC", "MacroLine", "MapConst",

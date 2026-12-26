@@ -43,7 +43,7 @@ from .lints import Lints
 from .names import (EntityKind, FieldName, FieldValues, MapConst, MapLabel,
                     SourceText)
 from .plays import PlayError, Plays
-from .reads import EntityReads, Measures, Reads, Sketches, Unreadable
+from .reads import Measures, Reads, Sketches, Unreadable
 from .ref import ADD, Ref, add_ref
 from .schema import EntitySchema, FieldType
 from .wild import WildMon
@@ -51,7 +51,7 @@ from .writes import Refused, Writes
 
 __all__ = ["ADD", "Action", "ActionError", "Attributes", "BLOCKS",
            "BLOCK_SECTIONS", "Blocks", "CLASSES", "DIRECTIONS", "Diagnostic",
-           "Entity", "EntityKind", "EntityReads", "EntitySchema", "FACINGS",
+           "Entity", "EntityKind", "EntitySchema", "FACINGS",
            "FISHGROUPS", "FLAGS", "Field", "FieldName", "FieldType",
            "FieldValues", "GROUPS", "Hack", "ITEMS", "LANDMARKS", "Link",
            "Lints", "MAPS", "MOVEMENTS", "MUSIC", "MapConst", "MapLabel",

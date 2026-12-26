@@ -2,8 +2,8 @@
 """The types that describe a map's entities: what a kind's rows hold, one entity, and the reader.
 
 A record is checked for its fields, their types and their defaults, and for refusing to be
-changed once built. The reader protocol is checked for its four questions and their
-signatures. The names of these types and of the reader are checked at
+changed once built. The reader protocol is checked for the signatures of its questions
+about maps, entities and blocks. The names of these types and of the reader are checked at
 `crystal_studio_sdk.contract` and at the SDK's top.
 
 Each test marked `expected_failure` must fail on its own assertion (a name that is not built
@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import crystal_studio_sdk  # noqa: E402
 import crystal_studio_sdk.contract  # noqa: E402
-from crystal_studio_sdk.contract import Blocks, MapLabel, Reads, Ref  # noqa: E402
+from crystal_studio_sdk.contract import Blocks, MapLabel, Ref  # noqa: E402
 from pret_toolkit.asmedit.linemodel.macro_calls import names as toolkit_names  # noqa: E402
 
 SDK: ModuleType = crystal_studio_sdk
@@ -209,26 +209,8 @@ def test_an_entity_cannot_be_changed_after_it_is_built() -> None:
 
 # --------------------------------------------------------------------------- the reader
 
-def list_public_methods(protocol: type) -> set[str]:
-    return {name for name, value in vars(protocol).items()
-            if not name.startswith("_") and callable(value)}
-
-
-def test_the_entity_reader_asks_four_questions_and_reads_asks_nine() -> None:
-    reader: Any = fetch_contract_name("reads", "EntityReads")
-    need(getattr(reader, "_is_protocol", False), "EntityReads is not a Protocol")
-    asked: set[str] = list_public_methods(reader)
-    need_equal(asked, {"list_maps", "list_schemas", "list_entities", "read_blocks"},
-               "what EntityReads asks")
-    reads_asked: set[str] = list_public_methods(Reads)
-    need_equal(reads_asked,
-               {"maps", "parses", "connections", "tables", "attributes", "geometry", "wild",
-                "roof", "texts"},
-               "what Reads asks")
-
-
-def test_each_question_of_the_entity_reader_has_its_signature() -> None:
-    reader: Any = fetch_contract_name("reads", "EntityReads")
+def test_each_question_about_maps_and_entities_has_its_signature() -> None:
+    reader: Any = fetch_contract_name("reads", "Reads")
     kind: Any = fetch_contract_name("names", "EntityKind")
     map_const: Any = fetch_contract_name("names", "MapConst")
     schema: Any = fetch_contract_name("schema", "EntitySchema")
@@ -240,10 +222,10 @@ def test_each_question_of_the_entity_reader_has_its_signature() -> None:
         "read_blocks": [("map", MapLabel), ("return", Blocks)],
     }
     for name, signature in expected.items():
-        need(hasattr(reader, name), f"EntityReads.{name} is not built yet")
+        need(hasattr(reader, name), f"Reads.{name} is not built yet")
         hints: dict[str, object] = get_type_hints(getattr(reader, name))
         found: Signature = list(hints.items())
-        need_equal(found, signature, f"the signature of EntityReads.{name}")
+        need_equal(found, signature, f"the signature of Reads.{name}")
 
 
 # --------------------------------------------------------------------------- exports
@@ -253,7 +235,7 @@ def test_each_question_of_the_entity_reader_has_its_signature() -> None:
 EXPORTED: dict[str, str] = {
     "MapConst": "names", "EntityKind": "names", "FieldName": "names", "SourceText": "names",
     "FieldValues": "names", "FieldType": "schema", "EntitySchema": "schema",
-    "Entity": "entity", "EntityReads": "reads",
+    "Entity": "entity", "Reads": "reads",
 }
 
 

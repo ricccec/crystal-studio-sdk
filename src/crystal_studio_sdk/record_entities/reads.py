@@ -1,4 +1,4 @@
-"""The entity reader's questions, answered from the reader's own record reads.
+"""The reader's questions about maps as entities, answered from its own record reads.
 
 Every record is asked of `self`, so a class that overrides one of those reads
 changes the entities with it.
@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from ..contract import (Attributes, Blocks, Entity, EntityKind, EntityReads,
-                        EntitySchema, Link, MapConst, MapLabel, MapTables, Roof)
+from ..contract import (Attributes, Blocks, Entity, EntityKind, EntitySchema, Link,
+                        MapConst, MapLabel, MapTables, Reads, Roof)
 from .attributes import build_connection_entities, build_map_entity, build_roof_entities
 from .events import build_event_entities
 from .schemas import SCHEMAS
@@ -28,8 +28,10 @@ class _RecordReads(Protocol):
     def geometry(self, label: str) -> Blocks: ...
 
 
-class RecordEntityReads(EntityReads):
-    """A base for a class that answers :class:`_RecordReads`."""
+class RecordEntityReads(Reads):
+    """A base for a class that answers :class:`_RecordReads`. Such a class must
+    define `texts` itself, ahead of this base: it is already a :class:`Reads`, and
+    the `texts` it would inherit answers `None`."""
 
     def list_maps(self: _RecordReads) -> dict[MapLabel, MapConst]:
         return {MapLabel(label): MapConst(const) for label, const in self.maps().items()}

@@ -51,7 +51,7 @@ The API is built around three parts:
 
 | Capability | Protocol | When it's absent, the IDE has… |
 |---|---|---|
-| Read the hack repo (**required**) | [`Reads`](src/crystal_studio_sdk/contract/reads.py): nine questions, from `maps()` to `texts()` | nothing to open |
+| Read the hack repo (**required**) | [`Reads`](src/crystal_studio_sdk/contract/reads.py): five questions, from `list_maps()` to `texts()` | nothing to open |
 | Measure text in tiles | [`Measures`](src/crystal_studio_sdk/contract/reads.py) | no tile ruler under the text box |
 | Edit the hack repo | [`Writes`](src/crystal_studio_sdk/contract/writes.py) | no edit forms: the repo opens read-only |
 | Lint the hack repo | [`Lints`](src/crystal_studio_sdk/contract/lints.py) | no lint panel |

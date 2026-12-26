@@ -68,43 +68,31 @@ An adapter that raises inside `claims` is reported as a near-miss. It can't take
 # mygame/read.py
 from pathlib import Path
 
-from crystal_studio_sdk.contract import (Attributes, Blocks, Link, MapTables, Roof,
-                                TextRef, Unreadable, WildMon)
+from crystal_studio_sdk.contract import (Blocks, Entity, EntityKind, EntitySchema,
+                                MapConst, MapLabel, TextRef, Unreadable)
 
 
 class Reader:
     def __init__(self, root: Path) -> None:
         self.root = root
 
-    def maps(self) -> dict[str, str]:
-        return {"MyTown": "MY_TOWN"}          # file label -> map constant
+    def list_maps(self) -> dict[MapLabel, MapConst]:
+        return {MapLabel("MyTown"): MapConst("MY_TOWN")}   # file label -> map constant
 
-    def parses(self, const: str) -> bool:
-        return False
+    def list_schemas(self) -> tuple[EntitySchema, ...]:
+        return (EntitySchema(EntityKind.NPC, fields=(), has_position=True),)
 
-    def connections(self, const: str) -> list[Link]:
-        return []
+    def list_entities(self, map: MapLabel, kind: EntityKind) -> list[Entity]:
+        raise Unreadable(f"{map}: event reading is not written yet")
 
-    def tables(self, label: str) -> MapTables:
-        raise Unreadable(f"{label}: event reading is not written yet")
-
-    def attributes(self, label: str, const: str) -> Attributes:
-        return Attributes(label, const, group=0, map_id=0, height=0, width=0)
-
-    def geometry(self, label: str) -> Blocks:
-        raise Unreadable(f"{label}: block reading is not written yet")
-
-    def wild(self, const: str) -> dict[str, dict[str, list[WildMon]]]:
-        return {}
-
-    def roof(self, const: str) -> Roof | None:
-        return None
+    def read_blocks(self, map: MapLabel) -> Blocks:
+        raise Unreadable(f"{map}: block reading is not written yet")
 
     def texts(self, label: str) -> list[TextRef]:
         return []
 ```
 
-This is a skeleton, not a reader: it lists one map and says honestly that it can't read it yet. When a map can't be read, raise `Unreadable` with the reason, and don't return empty tables. The IDE shows the message in place of the tables, but an empty list would claim the map has nothing on it.
+This is a skeleton, not a reader: it lists one map and says honestly that it can't read it yet. When a map can't be read, raise `Unreadable` with the reason, and don't return an empty list. The IDE shows the message in place of the tables, but an empty list would claim the map has nothing on it.
 
 Each method's docstring in [`reads.py`](../src/crystal_studio_sdk/contract/reads.py) says what it must answer.
 
