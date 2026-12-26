@@ -19,6 +19,7 @@ removes the `expected_failure` decorator of a test when it goes green.
 from __future__ import annotations
 
 import importlib.metadata
+import inspect
 import sys
 import tempfile
 import types
@@ -29,15 +30,23 @@ from typing import Any, Callable, Generator, cast
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from crystal_studio_sdk.contract import mount as m  # noqa: E402
+from crystal_studio_sdk.contract.files import DataPath, LoadedTree, ReadOnlyTree  # noqa: E402
 from crystal_studio_sdk.contract.hack import Hack  # noqa: E402
 from crystal_studio_sdk.contract.mount import NearMiss, UnknownTree  # noqa: E402
 
 PLUGIN_GROUP = "crystal_studio.plugins"
 TOUCHED_MODULE = "fake_touched_log"
 ROOT: Path = Path("/nowhere/tree")
+NOTES: DataPath = DataPath("notes.txt")
 STUB_READS: Any = object()
 
-Behaviour = str  # "claim" | "miss" | "none" | "raise" | "loadfail"
+#: What a fake adapter is like. "claim", "miss", "none" and "raise" say how its
+#: `claims` ends, a claim being a `Hack` until the mount has `Claimant` and `True`
+#: from then on; "loadfail" is a module that cannot be imported; "buildfail" and
+#: "nobuild" claim and cannot be built; "answers-*" answer something that is
+#: neither yes, a near-miss nor nothing.
+Behaviour = str
+CLAIMING: tuple[Behaviour, ...] = ("claim", "buildfail", "nobuild")
 TestFn = Callable[[], None]
 _EXPECTED_FAILURES: dict[str, str] = {}
 
@@ -59,12 +68,34 @@ def api_name(name: str) -> Any:
     return getattr(m, name)
 
 
+def yes_answer(hack: Hack) -> object:
+    """What `claims` answers this mount for a tree it claims."""
+    return True if hasattr(m, "Claimant") else hack
+
+
+def fresh_files() -> ReadOnlyTree:
+    copy: LoadedTree = LoadedTree(ROOT)
+    return ReadOnlyTree(copy)
+
+
+def build_claimed(claimed: Any) -> Any:
+    """The hack behind one value of `claimed`, or behind `ask_adapter`'s answer."""
+    build: Any = getattr(claimed, "build_hack", None)
+    if build is None:
+        return claimed
+    files: ReadOnlyTree = fresh_files()
+    return build(files)
+
+
 class FakeRegistry:
-    """The adapters a test installs, and the names whose `claims` ran."""
+    """The adapters a test installs, the names whose `claims` ran, and the names
+    whose `build_hack` ran with the files each was handed."""
 
     def __init__(self) -> None:
         self.touched: list[str] = []
         self.hacks: dict[str, Hack] = {}
+        self.built: list[str] = []
+        self.handed: dict[str, object] = {}
         self.entry_points: list[importlib.metadata.EntryPoint] = []
 
     def install(self, name: str, behaviour: Behaviour) -> None:
@@ -82,18 +113,32 @@ class FakeRegistry:
         self.hacks[name] = hack
         miss: NearMiss = NearMiss(name, f"{name} sees no marker")
 
-        def claims(root: Path) -> Hack | NearMiss | None:
+        others: dict[Behaviour, object] = {
+            "answers-hack": hack, "answers-text": "yes", "answers-false": False}
+
+        def claims(root: Path) -> object:
             self.touched.append(name)
-            if behaviour == "claim":
-                return hack
+            if behaviour in CLAIMING:
+                return yes_answer(hack)
+            if behaviour in others:
+                return others[behaviour]
             if behaviour == "miss":
                 return miss
             if behaviour == "raise":
                 raise ValueError(f"{name} is broken")
             return None
 
+        def build_hack(root: Path, files: object) -> Hack:
+            self.built.append(name)
+            self.handed[name] = files
+            if behaviour == "buildfail":
+                raise ValueError(f"{name} cannot open this tree")
+            return hack
+
         module: types.ModuleType = types.ModuleType(f"fake_adapter_{name}")
         setattr(module, "claims", claims)
+        if behaviour != "nobuild":
+            setattr(module, "build_hack", build_hack)
         return module
 
 
@@ -128,6 +173,9 @@ def write_hack_path_adapter(folder: Path, name: str, answer: str) -> Path:
         f"import {TOUCHED_MODULE}\n"
         "from crystal_studio_sdk.contract.hack import Hack\n"
         "from crystal_studio_sdk.contract.mount import NearMiss\n"
+        "from crystal_studio_sdk.contract import mount as m\n"
+        "def build_hack(root, files):\n"
+        f"    return Hack('hack-of-{name}-path', None)\n"
         "def claims(root):\n"
         f"    {TOUCHED_MODULE}.TOUCHED.append('{name}-path')\n"
         f"    return {answer}\n")
@@ -160,7 +208,7 @@ def test_find_claims_one_claim_is_keyed_by_registry_name() -> None:
         need(list(claims.claimed) == ["alpha"],
              f"claimed keys are {list(claims.claimed)}, not ['alpha'] "
              "(the registry name, not Hack.name)")
-        need(claims.claimed["alpha"] is fake.hacks["alpha"],
+        need(build_claimed(claims.claimed["alpha"]) is fake.hacks["alpha"],
              "claimed['alpha'] is not alpha's Hack")
         need(claims.missed == [NearMiss("beta", "beta sees no marker")],
              f"missed is {claims.missed}, not beta's own near-miss")
@@ -239,7 +287,8 @@ def test_find_claims_hack_path_of_new_name_is_added_beside_installed() -> None:
     find_claims: Any = api_name("find_claims")
     with registry({"alpha": "claim"}), tempfile.TemporaryDirectory() as d:
         folder: Path = Path(d)
-        added: Path = write_hack_path_adapter(folder, "delta", "Hack('hack-of-delta', None)")
+        yes: str = "True if hasattr(m, 'Claimant') else Hack('hack-of-delta', None)"
+        added: Path = write_hack_path_adapter(folder, "delta", yes)
         claims: Any = find_claims(ROOT, added)
         need(sorted(claims.claimed) == ["alpha", "delta"],
              f"claimed keys are {sorted(claims.claimed)}, not alpha and delta")
@@ -267,7 +316,8 @@ def test_ask_adapter_claiming_adapter_returns_its_hack_and_asks_only_it() -> Non
     ask_adapter: Any = api_name("ask_adapter")
     with registry({"alpha": "claim", "beta": "claim", "gamma": "miss"}) as fake:
         answer: Any = ask_adapter(ROOT, "beta")
-        need(answer is fake.hacks["beta"], f"answer is {answer!r}, not beta's Hack")
+        need(build_claimed(answer) is fake.hacks["beta"],
+             f"answer is {answer!r}, not beta's claim")
         need(fake.touched == ["beta"], f"asked {fake.touched}, not only beta")
 
 
@@ -374,7 +424,8 @@ def test_mount_agrees_with_find_claims_for_each_setup() -> None:
     with registry(one):
         claims: Any = find_claims(ROOT)
         (only,) = claims.claimed.values()
-        need(m.mount(ROOT) is only, "mount did not return find_claims' sole claim")
+        need(m.mount(ROOT) is build_claimed(only),
+             "mount did not return the hack of find_claims' sole claim")
     with registry(none):
         need(find_claims(ROOT).claimed == {}, "find_claims found a claim in 'none'")
         error: BaseException | None = raised_by(lambda: m.mount(ROOT))
@@ -383,6 +434,174 @@ def test_mount_agrees_with_find_claims_for_each_setup() -> None:
         need(len(find_claims(ROOT).claimed) == 2, "find_claims did not see both claims")
         error: BaseException | None = raised_by(lambda: m.mount(ROOT))
         need(type(error) is ambiguous, f"mount raised {error!r}, not AmbiguousTree")
+
+
+# --- recognising a tree is split from building its adapter ----------------
+
+@expected_failure("find_claims answers a Claimant per adapter and builds none")
+def test_find_claims_names_each_claimant_and_builds_no_adapter() -> None:
+    claimant: Any = api_name("Claimant")
+    with registry({"alpha": "claim", "beta": "claim"}) as fake:
+        claims: Any = m.find_claims(ROOT)
+        need(sorted(claims.claimed) == ["alpha", "beta"],
+             f"claimed keys are {sorted(claims.claimed)}, not both claimants")
+        need(all(isinstance(value, claimant) and value.name == name
+                 for name, value in claims.claimed.items()),
+             f"claimed holds {claims.claimed}, not a Claimant under each registry name")
+        need(fake.built == [], f"find_claims built {fake.built}")
+
+
+@expected_failure("ask_adapter answers a Claimant and builds nothing")
+def test_ask_adapter_answers_a_claimant_and_builds_nothing() -> None:
+    claimant: Any = api_name("Claimant")
+    with registry({"alpha": "claim"}) as fake:
+        answer: Any = m.ask_adapter(ROOT, "alpha")
+        need(isinstance(answer, claimant) and answer.name == "alpha",
+             f"answer is {answer!r}, not a Claimant named alpha")
+        need(fake.built == [], f"ask_adapter built {fake.built}")
+
+
+@expected_failure("a claimant builds its own adapter, from the files it is given")
+def test_a_claimant_builds_only_its_adapter_from_the_files_given() -> None:
+    api_name("Claimant")
+    with registry({"alpha": "claim", "beta": "claim"}) as fake:
+        claims: Any = m.find_claims(ROOT)
+        files: ReadOnlyTree = fresh_files()
+        built: Any = claims.claimed["beta"].build_hack(files)
+        need(built is fake.hacks["beta"], f"built {built!r}, not beta's Hack")
+        need(fake.built == ["beta"], f"built {fake.built}, not beta alone")
+        need(fake.handed["beta"] is files,
+             f"beta was handed {fake.handed['beta']!r}, not the files given")
+
+
+@expected_failure("two claimants are ambiguous and neither is built")
+def test_mount_of_an_ambiguous_tree_builds_no_adapter() -> None:
+    api_name("Claimant")
+    ambiguous: Any = api_name("AmbiguousTree")
+    with registry({"alpha": "claim", "beta": "claim"}) as fake:
+        error: BaseException | None = raised_by(lambda: m.mount(ROOT))
+        need(isinstance(error, ambiguous), f"raised {error!r}, not AmbiguousTree")
+        need(fake.built == [], f"mount built {fake.built} of an ambiguous tree")
+
+
+@expected_failure("mount with no files hands the sole claimant a view of the tree")
+def test_mount_without_files_builds_the_sole_claimant_on_a_view_of_the_tree() -> None:
+    api_name("Claimant")
+    with registry({"alpha": "claim", "beta": "miss"}) as fake, \
+            tempfile.TemporaryDirectory() as d:
+        root: Path = Path(d)
+        (root / NOTES).write_bytes(b"of this tree")
+        m.mount(root)
+        need(fake.built == ["alpha"], f"mount built {fake.built}, not alpha once")
+        handed: Any = fake.handed["alpha"]
+        need(isinstance(handed, ReadOnlyTree) and not isinstance(handed, LoadedTree),
+             f"alpha was handed {handed!r}, not a read-only view")
+        read: bytes | None = handed.read_content(NOTES)
+        need(read == b"of this tree", f"the view reads {read!r}, not the tree's file")
+
+
+@expected_failure("mount hands the adapter the files its caller gave")
+def test_mount_hands_the_adapter_the_files_it_was_given() -> None:
+    need("files" in inspect.signature(m.mount).parameters, "mount takes no files yet")
+    mount_with_files: Any = m.mount
+    with registry({"alpha": "claim"}) as fake:
+        files: ReadOnlyTree = fresh_files()
+        mount_with_files(ROOT, files=files)
+        need(fake.handed.get("alpha") is files,
+             f"alpha was handed {fake.handed.get('alpha')!r}, not the files given")
+
+
+@expected_failure("a build that raises is a near-miss with its reason")
+def test_a_claimant_whose_build_raises_answers_a_near_miss_with_its_reason() -> None:
+    api_name("Claimant")
+    with registry({"alpha": "buildfail"}):
+        claimed: Any = m.ask_adapter(ROOT, "alpha")
+        need(hasattr(claimed, "build_hack"), f"ask_adapter answered {claimed!r}")
+        error: BaseException | None = None
+        answer: Any = None
+        files: ReadOnlyTree = fresh_files()
+        try:
+            answer = claimed.build_hack(files)
+        except Exception as exc:
+            error = exc
+        need(error is None, f"build_hack raised {error!r} instead of answering")
+        need(isinstance(answer, NearMiss) and answer.hack == "alpha"
+             and "alpha cannot open this tree" in answer.reason,
+             f"answer is {answer!r}, not alpha's near-miss with the failure's words")
+
+
+@expected_failure("a module with no build_hack is a near-miss when built")
+def test_a_claimant_without_build_hack_answers_a_near_miss() -> None:
+    api_name("Claimant")
+    with registry({"alpha": "nobuild"}):
+        claimed: Any = m.ask_adapter(ROOT, "alpha")
+        need(hasattr(claimed, "build_hack"), f"ask_adapter answered {claimed!r}")
+        error: BaseException | None = None
+        answer: Any = None
+        files: ReadOnlyTree = fresh_files()
+        try:
+            answer = claimed.build_hack(files)
+        except Exception as exc:
+            error = exc
+        need(error is None, f"build_hack raised {error!r} instead of answering")
+        need(isinstance(answer, NearMiss) and "build_hack" in answer.reason,
+             f"answer is {answer!r}, not a near-miss naming the missing build_hack")
+
+
+@expected_failure("mount refuses, with the reason, a sole claimant that cannot be built")
+def test_mount_raises_unknown_tree_with_the_reason_of_a_failed_build() -> None:
+    with registry({"alpha": "buildfail"}):
+        error: BaseException | None = raised_by(lambda: m.mount(ROOT))
+        need(isinstance(error, UnknownTree), f"raised {error!r}, not UnknownTree")
+        need("alpha cannot open this tree" in str(error),
+             f"message {str(error)!r} does not say why alpha failed to open the tree")
+
+
+@expected_failure("a claims that answers a Hack is a near-miss that says so")
+def test_find_claims_a_hack_for_an_answer_is_a_near_miss_naming_it() -> None:
+    with registry({"alpha": "answers-hack"}) as fake:
+        claims: Any = m.find_claims(ROOT)
+        need(claims.claimed == {}, f"claimed is {claims.claimed}: a Hack was taken as yes")
+        need(len(claims.missed) == 1 and claims.missed[0].hack == "alpha"
+             and "Hack" in claims.missed[0].reason,
+             f"missed is {claims.missed}, not a near-miss of alpha naming Hack")
+        need(fake.built == [], f"find_claims built {fake.built}")
+
+
+@expected_failure("asking one adapter, a Hack for an answer is a near-miss that says so")
+def test_ask_adapter_a_hack_for_an_answer_is_a_near_miss_naming_it() -> None:
+    with registry({"alpha": "answers-hack"}):
+        answer: Any = m.ask_adapter(ROOT, "alpha")
+        need(isinstance(answer, NearMiss) and answer.hack == "alpha"
+             and "Hack" in answer.reason,
+             f"answer is {answer!r}, not a near-miss of alpha naming Hack")
+
+
+@expected_failure("any other answer than yes, a near-miss or nothing names its type")
+def test_find_claims_any_other_answer_is_a_near_miss_naming_its_type() -> None:
+    with registry({"alpha": "answers-text", "beta": "answers-false"}):
+        claims: Any = m.find_claims(ROOT)
+        reasons: dict[str, str] = {near.hack: near.reason for near in claims.missed}
+        need(claims.claimed == {}, f"claimed is {claims.claimed}, not empty")
+        need("str" in reasons.get("alpha", ""),
+             f"missed is {claims.missed}, with no near-miss of alpha naming str")
+        need("bool" in reasons.get("beta", ""),
+             f"missed is {claims.missed}, with no near-miss of beta naming bool")
+
+
+@expected_failure("a --hack-path module supplies claims and build_hack")
+def test_hack_path_supplies_both_the_claim_and_the_build() -> None:
+    api_name("Claimant")
+    with registry({"alpha": "claim"}) as fake, tempfile.TemporaryDirectory() as d:
+        folder: Path = Path(d)
+        override: Path = write_hack_path_adapter(folder, "alpha", "True")
+        claimed: Any = m.ask_adapter(ROOT, "alpha", override)
+        need(hasattr(claimed, "build_hack"), f"ask_adapter answered {claimed!r}")
+        files: ReadOnlyTree = fresh_files()
+        built: Any = claimed.build_hack(files)
+        need(getattr(built, "name", None) == "hack-of-alpha-path",
+             f"built {built!r}, not the hack of the --hack-path module")
+        need(fake.built == [], f"the installed adapter was built: {fake.built}")
 
 
 def collect_tests() -> list[tuple[str, TestFn]]:
