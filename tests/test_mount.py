@@ -438,7 +438,6 @@ def test_mount_agrees_with_find_claims_for_each_setup() -> None:
 
 # --- recognising a tree is split from building its adapter ----------------
 
-@expected_failure("find_claims answers a Claimant per adapter and builds none")
 def test_find_claims_names_each_claimant_and_builds_no_adapter() -> None:
     claimant: Any = api_name("Claimant")
     with registry({"alpha": "claim", "beta": "claim"}) as fake:
@@ -451,7 +450,6 @@ def test_find_claims_names_each_claimant_and_builds_no_adapter() -> None:
         need(fake.built == [], f"find_claims built {fake.built}")
 
 
-@expected_failure("ask_adapter answers a Claimant and builds nothing")
 def test_ask_adapter_answers_a_claimant_and_builds_nothing() -> None:
     claimant: Any = api_name("Claimant")
     with registry({"alpha": "claim"}) as fake:
@@ -461,7 +459,6 @@ def test_ask_adapter_answers_a_claimant_and_builds_nothing() -> None:
         need(fake.built == [], f"ask_adapter built {fake.built}")
 
 
-@expected_failure("a claimant builds its own adapter, from the files it is given")
 def test_a_claimant_builds_only_its_adapter_from_the_files_given() -> None:
     api_name("Claimant")
     with registry({"alpha": "claim", "beta": "claim"}) as fake:
@@ -474,7 +471,6 @@ def test_a_claimant_builds_only_its_adapter_from_the_files_given() -> None:
              f"beta was handed {fake.handed['beta']!r}, not the files given")
 
 
-@expected_failure("two claimants are ambiguous and neither is built")
 def test_mount_of_an_ambiguous_tree_builds_no_adapter() -> None:
     api_name("Claimant")
     ambiguous: Any = api_name("AmbiguousTree")
@@ -484,7 +480,6 @@ def test_mount_of_an_ambiguous_tree_builds_no_adapter() -> None:
         need(fake.built == [], f"mount built {fake.built} of an ambiguous tree")
 
 
-@expected_failure("mount with no files hands the sole claimant a view of the tree")
 def test_mount_without_files_builds_the_sole_claimant_on_a_view_of_the_tree() -> None:
     api_name("Claimant")
     with registry({"alpha": "claim", "beta": "miss"}) as fake, \
@@ -500,7 +495,6 @@ def test_mount_without_files_builds_the_sole_claimant_on_a_view_of_the_tree() ->
         need(read == b"of this tree", f"the view reads {read!r}, not the tree's file")
 
 
-@expected_failure("mount hands the adapter the files its caller gave")
 def test_mount_hands_the_adapter_the_files_it_was_given() -> None:
     need("files" in inspect.signature(m.mount).parameters, "mount takes no files yet")
     mount_with_files: Any = m.mount
@@ -511,7 +505,6 @@ def test_mount_hands_the_adapter_the_files_it_was_given() -> None:
              f"alpha was handed {fake.handed.get('alpha')!r}, not the files given")
 
 
-@expected_failure("a build that raises is a near-miss with its reason")
 def test_a_claimant_whose_build_raises_answers_a_near_miss_with_its_reason() -> None:
     api_name("Claimant")
     with registry({"alpha": "buildfail"}):
@@ -530,7 +523,6 @@ def test_a_claimant_whose_build_raises_answers_a_near_miss_with_its_reason() -> 
              f"answer is {answer!r}, not alpha's near-miss with the failure's words")
 
 
-@expected_failure("a module with no build_hack is a near-miss when built")
 def test_a_claimant_without_build_hack_answers_a_near_miss() -> None:
     api_name("Claimant")
     with registry({"alpha": "nobuild"}):
@@ -548,7 +540,6 @@ def test_a_claimant_without_build_hack_answers_a_near_miss() -> None:
              f"answer is {answer!r}, not a near-miss naming the missing build_hack")
 
 
-@expected_failure("mount refuses, with the reason, a sole claimant that cannot be built")
 def test_mount_raises_unknown_tree_with_the_reason_of_a_failed_build() -> None:
     with registry({"alpha": "buildfail"}):
         error: BaseException | None = raised_by(lambda: m.mount(ROOT))
@@ -557,7 +548,6 @@ def test_mount_raises_unknown_tree_with_the_reason_of_a_failed_build() -> None:
              f"message {str(error)!r} does not say why alpha failed to open the tree")
 
 
-@expected_failure("a claims that answers a Hack is a near-miss that says so")
 def test_find_claims_a_hack_for_an_answer_is_a_near_miss_naming_it() -> None:
     with registry({"alpha": "answers-hack"}) as fake:
         claims: Any = m.find_claims(ROOT)
@@ -568,7 +558,6 @@ def test_find_claims_a_hack_for_an_answer_is_a_near_miss_naming_it() -> None:
         need(fake.built == [], f"find_claims built {fake.built}")
 
 
-@expected_failure("asking one adapter, a Hack for an answer is a near-miss that says so")
 def test_ask_adapter_a_hack_for_an_answer_is_a_near_miss_naming_it() -> None:
     with registry({"alpha": "answers-hack"}):
         answer: Any = m.ask_adapter(ROOT, "alpha")
@@ -577,7 +566,6 @@ def test_ask_adapter_a_hack_for_an_answer_is_a_near_miss_naming_it() -> None:
              f"answer is {answer!r}, not a near-miss of alpha naming Hack")
 
 
-@expected_failure("any other answer than yes, a near-miss or nothing names its type")
 def test_find_claims_any_other_answer_is_a_near_miss_naming_its_type() -> None:
     with registry({"alpha": "answers-text", "beta": "answers-false"}):
         claims: Any = m.find_claims(ROOT)
@@ -589,7 +577,6 @@ def test_find_claims_any_other_answer_is_a_near_miss_naming_its_type() -> None:
              f"missed is {claims.missed}, with no near-miss of beta naming bool")
 
 
-@expected_failure("a --hack-path module supplies claims and build_hack")
 def test_hack_path_supplies_both_the_claim_and_the_build() -> None:
     api_name("Claimant")
     with registry({"alpha": "claim"}) as fake, tempfile.TemporaryDirectory() as d:

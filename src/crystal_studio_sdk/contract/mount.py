@@ -3,27 +3,28 @@
 This is the one module allowed to know that hacks exist at all — and it knows
 them only as a registry of names it asks in turn, never by branching on one.
 What a hack must *answer* once mounted is the rest of this package, which knows
-no names; how a hack recognises its own tree is its adapter's `claims`, which
-knows only its own. This module owns the space between: discover the registered
-adapters, ask each whether it claims this tree, and hand back the answers.
+no names. This module owns the space between: discover the registered adapters,
+ask each whether it claims this tree, and build the one that is chosen.
 
 Recognition is inverted on purpose. A mount that recognised trees itself would
 hold knowledge of every layout that no third-party adapter could join or
-correct. Each hack answers for itself instead:
-`claims(root)` returns the built adapter, nothing, or a :class:`NearMiss` with a
-reason, and this module only counts the claims and collects the reasons.
+correct. Each adapter module answers for itself instead, in two calls:
+`claims(root)` returns `True`, nothing, or a :class:`NearMiss` with a reason,
+and `build_hack(root, files)` builds its :class:`~.hack.Hack`. Only the chosen
+adapter is built.
 
 Three functions, by how much of the registry they ask and whether they raise:
 
-- :func:`find_claims` asks every adapter and returns every claim and every
+- :func:`find_claims` asks every adapter and returns every claimant and every
   near-miss. It raises nothing: an adapter that cannot be loaded or whose
   `claims` raises is reported as a near-miss.
 - :func:`ask_adapter` asks only the adapter of one name, and likewise returns a
   :class:`NearMiss` instead of raising.
 - :func:`mount` is for callers that have nobody to ask. It raises
-  :class:`UnknownTree` when nothing claims the tree and :class:`AmbiguousTree`
-  when several do, because two adapters may both honestly recognise one tree
-  and the mount does not rank them: the caller chooses.
+  :class:`UnknownTree` when nothing claims the tree or the claimant cannot be
+  built, and :class:`AmbiguousTree` when several claim it, because two adapters
+  may both honestly recognise one tree and the mount does not rank them: the
+  caller chooses.
 
 Registration is entry points (`[project.entry-points."crystal_studio.plugins"]`
 in the adapter's `pyproject.toml`), and it is the same path for every adapter,
@@ -39,15 +40,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Protocol, TypeAlias, cast
 
+from .files import LoadedTree, ParsedTree, ReadOnlyTree
 from .hack import Hack
 
 _GROUP = "crystal_studio.plugins"
 
 
 class UnknownTree(RuntimeError):
-    """No registered adapter claimed this tree. The message gathers what each
-    one *looked for*, because "unknown" is not actionable and "no map file ends
-    with _MapEvents, and no maps/second_map_headers.asm either" is."""
+    """No adapter claimed this tree, or its one claimant could not be built. On
+    no claim the message gathers what each one *looked for*, because "unknown" is
+    not actionable and "no map file ends with _MapEvents, and no
+    maps/second_map_headers.asm either" is."""
 
 
 class AmbiguousTree(UnknownTree):
@@ -65,29 +68,49 @@ class AmbiguousTree(UnknownTree):
 
 @dataclass(frozen=True)
 class NearMiss:
-    """A hack's "almost": it looked at this tree, did not claim it, and this is
-    why. Owned by the hack that produced it — the reason is that hack's own words
-    about its own layout — and collected here to report what
-    each adapter looked for. `hack` names the speaker, so two
-    near-misses read as two voices rather than one committee-authored sentence."""
+    """Why an adapter did not claim this tree, or could not open it. `reason`
+    is the adapter's own words when it declines; for a failed load, `claims` or
+    build, and for a wrong answer, the mount writes it. `hack` names the adapter,
+    so two near-misses read as two voices rather than one committee-authored
+    sentence."""
     hack: str
     reason: str
 
 
 class _AdapterModule(Protocol):
-    def claims(self, root: Path) -> Hack | NearMiss | None: ...
+    def claims(self, root: Path) -> object: ...  # third-party: checked on arrival
+
+    def build_hack(self, root: Path, files: ParsedTree) -> Hack: ...
 
 
 _LoadAdapter: TypeAlias = Callable[[], _AdapterModule]
 
 
 @dataclass(frozen=True)
+class Claimant:
+    """An adapter that claims a tree and is not built yet. `name` is the one it
+    is registered under."""
+    name: str
+    _root: Path
+    _adapter: _AdapterModule
+
+    def build_hack(self, files: ParsedTree) -> Hack | NearMiss:
+        """This adapter's hack, reading the tree's sources through `files`. A
+        build that fails is answered as a near-miss with its reason."""
+        try:
+            return self._adapter.build_hack(self._root, files)
+        except Exception as exc:  # a third-party adapter is now in the loop
+            return NearMiss(self.name,
+                            f"could not open the tree: {type(exc).__name__}: {exc}")
+
+
+@dataclass(frozen=True)
 class Claims:
     """Every adapter's answer for one tree. `claimed` is keyed by the name the
     adapter is registered under, which is the name :func:`ask_adapter` takes and
-    can differ from the mounted hack's own name; `missed` holds every near-miss,
+    can differ from the built hack's own name; `missed` holds every near-miss,
     in registry order. An adapter that answered `None` is in neither."""
-    claimed: dict[str, Hack]
+    claimed: dict[str, Claimant]
     missed: list[NearMiss]
 
 
@@ -99,11 +122,11 @@ def find_claims(root: Path, hack_path: Path | None = None) -> Claims:
     moment an adapter this repo did not write can run here it can also fail, and
     one broken adapter should degrade to a near-miss, not take discovery down
     with it."""
-    claimed: dict[str, Hack] = {}
+    claimed: dict[str, Claimant] = {}
     missed: list[NearMiss] = []
     for name, load in _get_registered_hacks(hack_path):
-        answer: Hack | NearMiss | None = _ask_one(root, name, load)
-        if isinstance(answer, Hack):
+        answer: Claimant | NearMiss | None = _ask_one(root, name, load)
+        if isinstance(answer, Claimant):
             claimed[name] = answer
         elif isinstance(answer, NearMiss):
             missed.append(answer)
@@ -111,26 +134,29 @@ def find_claims(root: Path, hack_path: Path | None = None) -> Claims:
 
 
 def ask_adapter(
-        root: Path, name: str, hack_path: Path | None = None) -> Hack | NearMiss:
+        root: Path, name: str, hack_path: Path | None = None) -> Claimant | NearMiss:
     """Ask only the adapter registered as `name`, and load only that one.
 
-    Always answers with the hack or a reason: an adapter that declines keeps its
-    own near-miss, one that fails or says nothing, or is not installed, gets one
-    written here, because the caller named it and needs to be told why it did
-    not mount."""
+    Always answers with the claimant or a reason: an adapter that declines keeps
+    its own near-miss, one that fails or says nothing, or is not installed, gets
+    one written here, because the caller named it and needs to be told why it
+    did not mount."""
     registry: dict[str, _LoadAdapter] = dict(_get_registered_hacks(hack_path))
     load: _LoadAdapter | None = registry.get(name)
     if load is None:
         return NearMiss(name, "no adapter by that name is installed")
-    answer: Hack | NearMiss | None = _ask_one(root, name, load)
+    answer: Claimant | NearMiss | None = _ask_one(root, name, load)
     if answer is None:
         return NearMiss(name, "declined without giving a reason")
     return answer
 
 
-def mount(root: Path, hack_path: Path | None = None) -> Hack:
-    """The one adapter that claims this tree; :class:`UnknownTree` when none
-    does, :class:`AmbiguousTree` when several do.
+def mount(root: Path, hack_path: Path | None = None,
+          files: ParsedTree | None = None) -> Hack:
+    """The hack of the one adapter that claims this tree, reading through
+    `files`, or through a new copy of the tree's files when none is given.
+    :class:`UnknownTree` when no adapter claims it or that one cannot be built,
+    :class:`AmbiguousTree` when several do.
 
     Loud on purpose, and measured: before this gate existed, five of the eight
     prism parsers failed *silently* on a pokecrystal checkout (`None`, `[]`,
@@ -138,24 +164,35 @@ def mount(root: Path, hack_path: Path | None = None) -> Hack:
     straight face. An error that names the tree beats a session that swears the
     repo has no maps in it."""
     claims: Claims = find_claims(root, hack_path)
-    if len(claims.claimed) == 1:
-        (only,) = claims.claimed.values()
-        return only
-    if claims.claimed:
+    if len(claims.claimed) > 1:
         raise AmbiguousTree(root, tuple(sorted(claims.claimed)))
-    raise UnknownTree(_explain_no_claim(root, claims.missed))
+    if not claims.claimed:
+        raise UnknownTree(_explain_no_claim(root, claims.missed))
+    (only,) = claims.claimed.values()
+    if files is None:
+        copy: LoadedTree = LoadedTree(root)
+        files = ReadOnlyTree(copy)
+    built: Hack | NearMiss = only.build_hack(files)
+    if isinstance(built, NearMiss):
+        raise UnknownTree(f"{built.hack} claims {root} and {built.reason}")
+    return built
 
 
-def _ask_one(root: Path, name: str, load: _LoadAdapter) -> Hack | NearMiss | None:
-    """One adapter's answer; a failure to load or to answer is a near-miss."""
+def _ask_one(
+        root: Path, name: str, load: _LoadAdapter) -> Claimant | NearMiss | None:
+    """One adapter's answer. A failure to load or to answer, and an answer that
+    is not `True`, a near-miss or `None`, are near-misses."""
     try:
         adapter: _AdapterModule = load()
-        answer: Hack | NearMiss | None = adapter.claims(root)
+        answer: object = adapter.claims(root)
     except Exception as exc:  # a third-party adapter is now in the loop
         return NearMiss(name, f"could not answer: {type(exc).__name__}: {exc}")
-    if isinstance(answer, (Hack, NearMiss)):
+    if answer is True:
+        return Claimant(name, root, adapter)
+    if answer is None or isinstance(answer, NearMiss):
         return answer
-    return None
+    return NearMiss(name, f"answered with a {type(answer).__name__}, where claims "
+                          "answers True, a NearMiss or None")
 
 
 def _explain_no_claim(root: Path, missed: list[NearMiss]) -> str:

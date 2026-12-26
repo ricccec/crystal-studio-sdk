@@ -27,28 +27,36 @@ mygame = "mygame.claim"
 
 The group name `crystal_studio.plugins` must be spelled exactly like this. Installing the distribution is what registers the adapter.
 
-## 2. A `claims(root)` function
+## 2. Two functions: `claims` and `build_hack`
 
-The module the entry point names exposes `claims(root)`. Given the root of a hack repo, it returns:
+The module the entry point names exposes two functions. `claims(root)` recognizes a repo. Given the root of a hack repo, it returns:
 
-- a `Hack`, when it recognizes the repo as its own;
-- a `NearMiss`, when it doesn't, with the reason in its own words;
+- `True`, when the repo is its own;
+- a `NearMiss`, when it isn't, with the reason in its own words;
 - `None`, to say nothing at all.
+
+Any other answer counts as a near-miss that names the type answered. Keep `claims` to recognition: it is asked of every installed adapter, so it should import and build nothing more than it needs to answer.
+
+`build_hack(root, files)` builds the adapter and returns its `Hack`. It is called only for the adapter that is chosen. `files` is a read-only view of Crystal Studio's copy of the repo's files (a [`ParsedTree`](../src/crystal_studio_sdk/contract/files.py)): read source files through it, so that you see the same version of each as the IDE does. `root` is for everything that isn't reading sources: `make`, the built ROM, saves, the emulator. When the person re-reads the repo, `build_hack` is called again with a new view.
 
 ```python
 # mygame/claim.py
 from pathlib import Path
+from typing import Literal
 
-from crystal_studio_sdk.contract import Hack
+from crystal_studio_sdk.contract import Hack, ParsedTree
 from crystal_studio_sdk.contract.mount import NearMiss
 
-from mygame.read import Reader
 
-
-def claims(root: Path) -> Hack | NearMiss | None:
+def claims(root: Path) -> Literal[True] | NearMiss | None:
     if not (root / "mygame.asm").is_file():
         return NearMiss("mygame", "looks for mygame.asm at the root; there is none")
-    reader: Reader = Reader(root)
+    return True
+
+
+def build_hack(root: Path, files: ParsedTree) -> Hack:
+    from mygame.read import Reader
+    reader: Reader = Reader(files)
     return Hack("mygame", reader)
 ```
 
@@ -58,7 +66,7 @@ Recognition is inverted on purpose. Each hack answers for itself, and the mount 
 - **None:** the IDE refuses with an `UnknownTree` that lists every near-miss, so the person sees what each adapter looked for.
 - **Two or more:** the mount refuses rather than pick one (see the catch above).
 
-An adapter that raises inside `claims` is reported as a near-miss. It can't take discovery down for the others.
+An adapter that raises inside `claims` is reported as a near-miss. It can't take discovery down for the others. One that raises inside `build_hack` is reported with its reason: Crystal Studio shows it and offers to look for another adapter.
 
 ## 3. A reader
 
@@ -66,15 +74,14 @@ An adapter that raises inside `claims` is reported as a near-miss. It can't take
 
 ```python
 # mygame/read.py
-from pathlib import Path
-
 from crystal_studio_sdk.contract import (Blocks, Entity, EntityKind, EntitySchema,
-                                MapConst, MapLabel, TextRef, Unreadable)
+                                MapConst, MapLabel, ParsedTree, TextRef,
+                                Unreadable)
 
 
 class Reader:
-    def __init__(self, root: Path) -> None:
-        self.root = root
+    def __init__(self, files: ParsedTree) -> None:
+        self.files = files
 
     def list_maps(self) -> dict[MapLabel, MapConst]:
         return {MapLabel("MyTown"): MapConst("MY_TOWN")}   # file label -> map constant
@@ -106,17 +113,18 @@ hack: Hack = Hack("mygame", reader, writes=writer, ctx=linter, plays=player, mea
 
 `ctx` is the repo's linting context: an object that answers `Lints`, running the hack's own rules. `writes` and `plays` answer `Writes` and `Plays`. `measures=True` promises that `reader` also answers `Measures`.
 
-For complete adapters, read the `claim.py` of the three that exist: [vanilla](https://github.com/ricccec/crystal-studio/blob/main/src/crystal_studio_hacks/vanilla/claim.py), [polished](https://github.com/ricccec/crystal-studio/blob/main/src/crystal_studio_hacks/polished/claim.py) and [prism](https://github.com/ricccec/pokeprism-devtools/blob/main/src/pokeprism_devtools/prism/claim.py).
+For complete adapters, read the `claim.py` of the three that exist: [vanilla](https://github.com/ricccec/crystal-studio/blob/main/src/crystal_studio_hacks/vanilla/claim.py), [polished](https://github.com/ricccec/crystal-studio/blob/main/src/crystal_studio_hacks/polished/claim.py) and [prism](https://github.com/ricccec/pokeprism-devtools/blob/main/src/pokeprism_devtools/prism/claim.py). None of the three reads through `files` yet: their readers still read the disk themselves, so take `claims` and the wiring of `build_hack` from them, and not how they read.
 
 ## Checking your adapter
 
 You can import [`conformance.check_protocol`](../src/crystal_studio_sdk/contract/conformance.py) to check each part of your adapter against its protocol without Crystal Studio:
 
 ```python
-from crystal_studio_sdk.contract import Reads
+from crystal_studio_sdk.contract import LoadedTree, ReadOnlyTree, Reads
 from crystal_studio_sdk.contract.conformance import check_protocol
 
-problems = check_protocol(MyReader(root), Reads)
+files = ReadOnlyTree(LoadedTree(root))
+problems = check_protocol(MyReader(files), Reads)
 assert not problems, problems
 ```
 

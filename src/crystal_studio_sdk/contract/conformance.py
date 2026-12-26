@@ -17,7 +17,7 @@ It ships here rather than in a test file because the people who need it most are
 outside this repo: an adapter is written against these protocols, and every
 adapter is held to the same battery, whoever ships it.
 
-    problems = check_protocol(MyReader(root), Reads)
+    problems = check_protocol(MyReader(files), Reads)
     assert not problems, problems
 """
 

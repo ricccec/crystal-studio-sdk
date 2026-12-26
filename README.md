@@ -43,9 +43,11 @@ The package is not on PyPI yet. Naming every dependency by URL in one command is
 The contract is deliberately small and self-contained. Its docstrings are the reference, and the [package docstring](src/crystal_studio_sdk/contract/__init__.py) is the place to start.
 
 The API is built around three parts:
-- **The mount** is the API's only runtime component. It allows Crystal Studio to discover installed adapters and select the one that recognizes the hack repo being opened.
-- **The protocols** are the capabilities. Each hack adapter implements (some of) them. `Reads` is the one required, the bare minimum for an adapter to be able to claim a repo.
+- **The mount** lets Crystal Studio discover the installed adapters, ask each whether it recognizes the hack repo being opened (`claims`), and build the one that is chosen (`build_hack`).
+- **The protocols** are the capabilities. Each hack adapter implements (some of) them. `Reads` is the one required, the bare minimum for an adapter to be able to open a repo.
 - **The records** are the shared data types. The adapter builds them and Crystal Studio reads them.
+
+Beside them, [`files`](src/crystal_studio_sdk/contract/files.py) is the session's copy of the repo's files. Crystal Studio owns it (`LoadedTree`), and an adapter is handed a read-only view of it (`ReadOnlyTree`).
 
 ### Protocols are the questions: what an adapter can answer
 
@@ -68,6 +70,7 @@ The API is built around three parts:
 | [`dialogue`](src/crystal_studio_sdk/contract/dialogue.py) | The map's text (`TextRef`), and how it measures in tiles (`TextPreview`, `Measured`) |
 | [`ref`](src/crystal_studio_sdk/contract/ref.py) | `Ref`, the opaque handle that names any one of the above |
 | [`action`](src/crystal_studio_sdk/contract/action.py), [`diagnostic`](src/crystal_studio_sdk/contract/diagnostic.py) | A staged change and the form fields it declares (`Action`, `Field`), and a lint finding (`Diagnostic`) |
+| [`files`](src/crystal_studio_sdk/contract/files.py) | The repo's files, each held as one version (`ParsedTree`, the protocol an adapter reads; `LoadedTree` and `ReadOnlyTree`; `TreePath`, `DataPath`, `SavedFile`) |
 
 > **Missing capabilities degrade to absence:** Each adapter declares what it can do in one [`Hack`](src/crystal_studio_sdk/contract/hack.py) record. A capability it leaves out is simply **absent** in Crystal Studio: it never crashes the IDE.
 
@@ -76,7 +79,7 @@ The API is built around three parts:
 An adapter is an ordinary Python distribution. It needs at least these three things:
 
 1. an entry point in the `crystal_studio.plugins` group;
-2. a `claims(root)` function that recognizes your hack repo and returns a `Hack`;
+2. a `claims(root)` function that says whether a repo is your hack's, and a `build_hack(root, files)` function that returns its `Hack`;
 3. a reader that answers `Reads`.
 
 [docs/writing-an-adapter.md](docs/writing-an-adapter.md) walks you through the process of building an adapter, with a minimal scaffold you can copy, and shows how to [check it against the protocols](docs/writing-an-adapter.md#checking-your-adapter) from your own tests.
