@@ -134,6 +134,14 @@ def write_hack_path_adapter(folder: Path, name: str, answer: str) -> Path:
     return adapter_dir
 
 
+def write_hack_path_adapter_without_claims(folder: Path, name: str) -> Path:
+    """A `--hack-path` module that imports cleanly and defines no `claims`."""
+    adapter_dir: Path = folder / name
+    adapter_dir.mkdir()
+    (adapter_dir / "claim.py").write_text("NAME = 'no claims here'\n")
+    return adapter_dir
+
+
 def raised_by(fn: Callable[[], Any]) -> BaseException | None:
     try:
         fn()
@@ -236,6 +244,22 @@ def test_find_claims_hack_path_of_new_name_is_added_beside_installed() -> None:
              f"claimed keys are {sorted(claims.claimed)}, not alpha and delta")
 
 
+def test_find_claims_hack_path_module_without_claims_becomes_near_miss() -> None:
+    find_claims: Any = api_name("find_claims")
+    with registry({"alpha": "claim"}), tempfile.TemporaryDirectory() as d:
+        folder: Path = Path(d)
+        added: Path = write_hack_path_adapter_without_claims(folder, "delta")
+        claims: Any = find_claims(ROOT, added)
+        need(list(claims.claimed) == ["alpha"],
+             f"claimed keys are {list(claims.claimed)}, not ['alpha']")
+        need(len(claims.missed) == 1 and claims.missed[0].hack == "delta",
+             f"missed is {claims.missed}, not one near-miss named delta")
+        reason: str = claims.missed[0].reason
+        need(reason.startswith("could not answer: AttributeError: ")
+             and "'claims'" in reason,
+             f"reason is {reason!r}, not a 'could not answer' naming the missing claims")
+
+
 # --- ask_adapter ----------------------------------------------------------
 
 def test_ask_adapter_claiming_adapter_returns_its_hack_and_asks_only_it() -> None:
@@ -293,6 +317,18 @@ def test_ask_adapter_hack_path_override_answers_for_the_name() -> None:
              f"answer is {answer!r}, not the override's near-miss")
         need(fake.touched == ["alpha-path"],
              f"asked {fake.touched}: the installed alpha must never run")
+
+
+def test_ask_adapter_hack_path_module_without_claims_returns_near_miss() -> None:
+    ask_adapter: Any = api_name("ask_adapter")
+    with registry({}), tempfile.TemporaryDirectory() as d:
+        folder: Path = Path(d)
+        added: Path = write_hack_path_adapter_without_claims(folder, "delta")
+        answer: Any = ask_adapter(ROOT, "delta", added)
+        need(isinstance(answer, NearMiss) and answer.hack == "delta"
+             and answer.reason.startswith("could not answer: AttributeError: ")
+             and "'claims'" in answer.reason,
+             f"answer is {answer!r}, not a near-miss naming the missing claims")
 
 
 # --- mount and AmbiguousTree ---------------------------------------------
