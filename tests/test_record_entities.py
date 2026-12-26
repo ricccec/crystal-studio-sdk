@@ -227,20 +227,17 @@ def list_values(reader: EntityReads, kind: str) -> list[LabelledValues]:
 
 # --------------------------------------------------------------------------- the reader
 
-@expected_failure("a reader of records answers the entity reader's questions")
 def test_a_record_reader_is_an_entity_reader() -> None:
     reader: object = cast(object, build_reader(Records()))
     need(isinstance(reader, EntityReads),
          "RecordEntityReads does not answer every question of EntityReads")
 
 
-@expected_failure("the maps listed are the reader's catalog")
 def test_the_maps_listed_are_the_catalog() -> None:
     reader: EntityReads = build_reader(Records())
     need_equal(reader.list_maps(), {MAP_LABEL: MAP_CONST}, "list_maps()")
 
 
-@expected_failure("the blocks read are the reader's geometry, and its refusal comes out")
 def test_the_blocks_are_the_geometry_and_its_refusal_comes_out() -> None:
     records: Records = Records()
     need_equal(build_reader(records).read_blocks(MAP_LABEL), records.geometry,
@@ -256,7 +253,6 @@ def test_the_blocks_are_the_geometry_and_its_refusal_comes_out() -> None:
 
 # --------------------------------------------------------------------------- the schemas
 
-@expected_failure("ten kinds are listed, in the order of the studio's tabs")
 def test_ten_kinds_are_listed_in_tab_order() -> None:
     schemas: tuple[EntitySchema, ...] = build_reader(Records()).list_schemas()
     answered: object = cast(object, schemas)
@@ -264,7 +260,6 @@ def test_ten_kinds_are_listed_in_tab_order() -> None:
     need_equal([str(s.kind) for s in schemas], list(SCHEMAS), "the kinds listed")
 
 
-@expected_failure("each kind's fields are labelled and ordered as the studio's columns")
 def test_fields_are_labelled_and_ordered_as_the_studios_columns() -> None:
     reader: EntityReads = build_reader(Records())
     for kind, expected in SCHEMAS.items():
@@ -275,7 +270,6 @@ def test_fields_are_labelled_and_ordered_as_the_studios_columns() -> None:
                    f"the number of distinct field names of {kind}")
 
 
-@expected_failure("a field is shown only, a number or a line of text, and none is a choice")
 def test_each_field_has_its_type() -> None:
     reader: EntityReads = build_reader(Records())
     for kind, expected in SCHEMAS.items():
@@ -284,7 +278,6 @@ def test_each_field_has_its_type() -> None:
         need_equal(found, list(expected), f"the types of {kind}")
 
 
-@expected_failure("only the fields a map or an entry may be without are optional")
 def test_only_the_fields_an_entry_may_be_without_are_optional() -> None:
     reader: EntityReads = build_reader(Records())
     for kind in SCHEMAS:
@@ -293,7 +286,6 @@ def test_only_the_fields_an_entry_may_be_without_are_optional() -> None:
         need_equal(optional, OPTIONAL.get(kind, set()), f"the optional fields of {kind}")
 
 
-@expected_failure("roofs and wild slots are read-only and every other kind is editable")
 def test_roofs_and_wild_slots_alone_are_read_only() -> None:
     reader: EntityReads = build_reader(Records())
     for kind in SCHEMAS:
@@ -301,7 +293,6 @@ def test_roofs_and_wild_slots_alone_are_read_only() -> None:
                    f"editable of {kind}")
 
 
-@expected_failure("the six kinds of things standing on a map have a position")
 def test_the_six_kinds_standing_on_a_map_have_a_position() -> None:
     reader: EntityReads = build_reader(Records())
     for kind in SCHEMAS:
@@ -311,7 +302,6 @@ def test_the_six_kinds_standing_on_a_map_have_a_position() -> None:
 
 # --------------------------------------------------------------------- the event entries
 
-@expected_failure("each NPC is an entity with its ref and the strings the table shows")
 def test_each_npc_is_an_entity_with_the_strings_the_table_shows() -> None:
     full: Npc = Npc("handle-a", 0, 4, 5, "GRAMPS", "STANDING_DOWN", "Hello", "-1")
     silent: Npc = Npc("handle-b", 1, 6, 7, "", "", "", "")
@@ -326,7 +316,6 @@ def test_each_npc_is_an_entity_with_the_strings_the_table_shows() -> None:
     ], "the NPC entities")
 
 
-@expected_failure("each trainer is an entity, a value it lacks being empty")
 def test_each_trainer_is_an_entity_with_empty_strings_for_what_it_lacks() -> None:
     full: Trainer = Trainer("t-a", 2, 4, 5, "LASS", "YOUNGSTER", "1", "3", "EVENT_BEAT")
     bare: Trainer = Trainer("t-b", 3, 6, 7, "LASS", "", "", "", "")
@@ -341,7 +330,6 @@ def test_each_trainer_is_an_entity_with_empty_strings_for_what_it_lacks() -> Non
     ], "the trainer entities")
 
 
-@expected_failure("each prop is an entity, a value it lacks being empty")
 def test_each_prop_is_an_entity_with_empty_strings_for_what_it_lacks() -> None:
     ball: Prop = Prop("p-a", 0, 1, 2, "itemball", "POTION", "2", "EVENT_BALL")
     rock: Prop = Prop("p-b", 1, 3, 4, "rock", "", "", "")
@@ -356,7 +344,6 @@ def test_each_prop_is_an_entity_with_empty_strings_for_what_it_lacks() -> None:
     ], "the prop entities")
 
 
-@expected_failure("each sign is an entity whose ref names a signpost")
 def test_each_sign_is_an_entity_whose_ref_names_a_signpost() -> None:
     sign: Signpost = Signpost("s-a", 0, 1, 2, "READ", "TownSign")
     blank: Signpost = Signpost("s-b", 1, 3, 4, "", "")
@@ -369,7 +356,6 @@ def test_each_sign_is_an_entity_whose_ref_names_a_signpost() -> None:
     ], "the sign entities")
 
 
-@expected_failure("a warp is numbered from 1")
 def test_a_warp_is_numbered_from_one() -> None:
     door: Warp = Warp("w-a", 0, 1, 2, "ROUTE_29", "3")
     nowhere: Warp = Warp("w-b", 1, 3, 4, "", "")
@@ -382,7 +368,6 @@ def test_a_warp_is_numbered_from_one() -> None:
     ], "the warp entities")
 
 
-@expected_failure("each trigger is an entity, a value it lacks being empty")
 def test_each_trigger_is_an_entity_with_empty_strings_for_what_it_lacks() -> None:
     fires: Trigger = Trigger("x-a", 0, 1, 2, "$0", "TownScript")
     idle: Trigger = Trigger("x-b", 1, 3, 4, "$1", "")
@@ -395,7 +380,6 @@ def test_each_trigger_is_an_entity_with_empty_strings_for_what_it_lacks() -> Non
     ], "the trigger entities")
 
 
-@expected_failure("a coordinate that is not a number is empty")
 def test_a_coordinate_that_is_not_a_number_is_empty() -> None:
     npc: Npc = Npc("h", 0, None, None, "GRAMPS", "STILL", "", "")
     reader: EntityReads = build_reader(Records(tables=build_tables(npcs=[npc])))
@@ -403,7 +387,6 @@ def test_a_coordinate_that_is_not_a_number_is_empty() -> None:
     need_equal([(v["y"], v["x"]) for v in values], [("", "")], "the coordinates")
 
 
-@expected_failure("an entry past its list's count carries a warning, for every kind of entry")
 def test_an_entry_past_the_count_byte_carries_a_warning() -> None:
     tables: MapTables = build_tables(
         npcs=[Npc("n", 0, 1, 1, "", "", "", ""),
@@ -423,7 +406,6 @@ def test_an_entry_past_the_count_byte_carries_a_warning() -> None:
     need_equal(numbers, ["0", "1"], "the numbers, which the warning leaves unmarked")
 
 
-@expected_failure("lists that cannot be read are refused, never answered as empty")
 def test_lists_that_cannot_be_read_are_refused_and_the_rest_still_answers() -> None:
     records: Records = Records(tables_refusal="TownA.asm has no event header",
                                connections=[Link("north", "ROUTE_29", 0)],
@@ -441,7 +423,6 @@ def test_lists_that_cannot_be_read_are_refused_and_the_rest_still_answers() -> N
         need_equal(len(list_entities(reader, kind)), 1, f"the number of {kind} entities")
 
 
-@expected_failure("text is not a listed kind, and asking for it is an error")
 def test_asking_for_text_is_an_error() -> None:
     reader: EntityReads = build_reader(Records())
     need("text" not in [str(s.kind) for s in reader.list_schemas()],
@@ -455,7 +436,6 @@ def test_asking_for_text_is_an_error() -> None:
 
 # --------------------------------------------------------------------------- the edges
 
-@expected_failure("connections are sorted by direction and lack the columns with no data")
 def test_connections_are_sorted_and_lack_what_the_source_does_not_write() -> None:
     links: list[Link] = [Link("west", "ROUTE_30", -5), Link("north", "ROUTE_29", 0)]
     reader: EntityReads = build_reader(Records(connections=links))
@@ -467,7 +447,6 @@ def test_connections_are_sorted_and_lack_what_the_source_does_not_write() -> Non
     ], "the connection entities")
 
 
-@expected_failure("a connection carries its computed columns, the alignment signed")
 def test_a_connection_carries_the_columns_the_source_writes() -> None:
     links: list[Link] = [Link("east", "A", offset=2, coord=7, strip=9),
                          Link("north", "B", offset=4, coord=1, strip=9),
@@ -487,7 +466,6 @@ def test_a_connection_carries_the_columns_the_source_writes() -> None:
 
 # --------------------------------------------------------------------------- wild slots
 
-@expected_failure("each wild mon is a slot that names its table and time, counted from 1")
 def test_each_wild_mon_is_a_slot_that_names_its_table_and_time() -> None:
     wild: WildTables = {
         "grass": {"morn": [WildMon(2, "PIDGEY"), WildMon(3, "RATTATA", "ALOLAN")],
@@ -510,7 +488,6 @@ def test_each_wild_mon_is_a_slot_that_names_its_table_and_time() -> None:
 
 # --------------------------------------------------------------------------- the map
 
-@expected_failure("the map is one entity with the strings of the attributes table")
 def test_the_map_is_one_entity_with_the_strings_of_the_attributes_table() -> None:
     attributes: Attributes = build_attributes(
         tileset="TILESET_JOHTO", permission="TOWN", landmark="NEW_BARK_TOWN",
@@ -529,7 +506,6 @@ def test_the_map_is_one_entity_with_the_strings_of_the_attributes_table() -> Non
     }, "")], "the map entity")
 
 
-@expected_failure("a header value the source does not say is empty, and a bank it lacks absent")
 def test_a_header_value_the_source_does_not_say_is_empty() -> None:
     attributes: Attributes = build_attributes(phone=UNSAID)
     reader: EntityReads = build_reader(Records(attributes=attributes))
@@ -543,13 +519,11 @@ def test_a_header_value_the_source_does_not_say_is_empty() -> None:
 
 # --------------------------------------------------------------------------- the roof
 
-@expected_failure("a map in no roof group has no roof entity")
 def test_a_map_in_no_roof_group_has_no_roof_entity() -> None:
     reader: EntityReads = build_reader(Records(roof=None))
     need_equal(list_entities(reader, "roof"), [], "the roof entities")
 
 
-@expected_failure("a roof is one entity with the rows of the roof table")
 def test_a_roof_is_one_entity_with_the_rows_of_the_roof_table() -> None:
     roof: Roof = Roof(group=3, tiles=1, tile_file="gfx/roofs/1.png",
                       colors=("#000001", "#000002", "#000003", "#000004"), mislabelled=0)
@@ -562,7 +536,6 @@ def test_a_roof_is_one_entity_with_the_rows_of_the_roof_table() -> None:
     }, "")], "the roof entity")
 
 
-@expected_failure("a roof with no tiles, no tile file or past the table says which")
 def test_a_roof_the_source_cannot_supply_says_why() -> None:
     cases: list[tuple[Roof, LabelledValues]] = [
         (Roof(group=4), {"Group": "4", "Roof": "none — MapGroupRoofs says -1 for this group"}),
