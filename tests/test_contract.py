@@ -62,16 +62,17 @@ CONTRACT = SRC / "crystal_studio_sdk" / "contract"
 #: and the toolkit cannot import the contract back without turning the arrow round.
 ALLOWED_TOOLKIT = "pret_toolkit.shared"
 
-#: The one module allowed besides: the names of a macro line's field and value.
-#: Nothing else of the parsing it sits in is allowed, its packages included.
-ALLOWED_TOOLKIT_NAMES = "pret_toolkit.asmedit.linemodel.macro_calls.names"
+#: The package allowed besides, with all below it: the toolkit's line model, which
+#: says what a parsed file, its lines and a macro line's names are. Nothing else of
+#: the parsing it sits in is allowed, its parent package included.
+ALLOWED_TOOLKIT_LINES = "pret_toolkit.asmedit.linemodel"
 
 #: The packages above the contract: the IDE, and the adapter that ships alone.
 ABOVE = ("crystal_studio", "pokeprism_devtools")
 
 #: What importing the SDK's top brings along: it re-exports the toolkit's macro
 #: line, so the runtime probe tolerates that one package. The static check still
-#: forbids the contract itself from naming it.
+#: forbids the contract itself from naming any of it but the line model.
 LOADED_BY_SDK_TOP = "pret_toolkit.asmedit"
 
 #: What a relative import that climbs out of the package is recorded as.
@@ -81,12 +82,12 @@ ESCAPED = "<above crystal_studio_sdk.contract>"
 def is_forbidden(name: str) -> bool:
     """Whether the contract may not name this module: anything above it, any
     part of the toolkit but `shared` (its package root comes with `shared`) and
-    the module of a macro line's names, and anything a relative import climbs
-    to."""
+    the line model, and anything a relative import climbs to."""
     head = name.split(".")[0]
     if head == "pret_toolkit":
-        return not (name in ("pret_toolkit", ALLOWED_TOOLKIT, ALLOWED_TOOLKIT_NAMES)
-                    or name.startswith(ALLOWED_TOOLKIT + "."))
+        allowed: tuple[str, str] = (ALLOWED_TOOLKIT, ALLOWED_TOOLKIT_LINES)
+        return not (name == "pret_toolkit" or name in allowed
+                    or name.startswith((ALLOWED_TOOLKIT + ".", ALLOWED_TOOLKIT_LINES + ".")))
     return head in ABOVE or name == ESCAPED
 
 _failures = 0
@@ -138,8 +139,8 @@ def contract_modules() -> list[Path]:
 
 
 def test_the_contract_names_nothing_above_itself() -> list[Path]:
-    print("\nthe contract imports the standard library, pret_toolkit.shared and the macro line's"
-          " names, and nothing else")
+    print("\nthe contract imports the standard library, pret_toolkit.shared and the toolkit's"
+          " line model, and nothing else")
     mods = contract_modules()
     check("the package has modules to check at all", len(mods) >= 10, str(len(mods)))
 
@@ -150,7 +151,7 @@ def test_the_contract_names_nothing_above_itself() -> list[Path]:
 
     outside = {f"{f.name}: {name}" for f in mods for name in imported_names(f)
                if name.split(".")[0] == "pret_toolkit" and is_forbidden(name)}
-    check("it reaches no part of the toolkit but shared and the macro line's names", not outside,
+    check("it reaches no part of the toolkit but shared and the line model", not outside,
           ", ".join(sorted(outside)))
     return mods
 
@@ -273,20 +274,23 @@ def test_falsified(mods: list[Path]) -> None:
     _ = mods
 
 
-def test_falsified_names_allowance() -> None:
-    """The neighbours of the allowed module and the packages over it stay forbidden."""
-    print("\nfalsified: the allowance for the macro line's names is that module alone")
+def test_falsified_line_model_allowance() -> None:
+    """The neighbours of the allowed package and the package over it stay forbidden."""
+    print("\nfalsified: the allowance for the line model is that package alone")
     victim: str = (CONTRACT / "hack.py").read_text()
-    for name in (ALLOWED_TOOLKIT_NAMES.rpartition(".")[0],
-                 "pret_toolkit.asmedit",
-                 "pret_toolkit.asmedit.linemodel.line",
-                 "pret_toolkit.asmedit.linemodel.macro_calls.macro_line"):
+    for name in ("pret_toolkit.asmedit",
+                 "pret_toolkit.asmedit.macroline",
+                 "pret_toolkit.asmedit.mapnew",
+                 ALLOWED_TOOLKIT_LINES + "_neighbour"):
         seeded_names: list[str] = names_in_source(victim + f"\nimport {name}\n")
         check(f"the static check catches an import of {name}",
               any(is_forbidden(n) for n in seeded_names), f"hack.py: {seeded_names}")
-    allowed: list[str] = names_in_source(f"from {ALLOWED_TOOLKIT_NAMES} import FieldName\n")
-    check("...and lets the macro line's names through",
-          not any(is_forbidden(n) for n in allowed), str(allowed))
+    for name in (ALLOWED_TOOLKIT_LINES,
+                 ALLOWED_TOOLKIT_LINES + ".asm_file",
+                 ALLOWED_TOOLKIT_LINES + ".macro_calls.names"):
+        allowed: list[str] = names_in_source(f"import {name}\n")
+        check(f"...and lets {name} through",
+              not any(is_forbidden(n) for n in allowed), str(allowed))
 
 
 if __name__ == "__main__":
@@ -294,6 +298,6 @@ if __name__ == "__main__":
     test_importing_it_loads_nothing_else()
     test_absence_is_the_default()
     test_falsified(modules)
-    test_falsified_names_allowance()
+    test_falsified_line_model_allowance()
     print(f"\n{'FAILURES: ' + str(_failures) if _failures else 'all ok'}")
     sys.exit(1 if _failures else 0)
