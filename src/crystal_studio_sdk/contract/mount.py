@@ -36,9 +36,8 @@ from __future__ import annotations
 import importlib.metadata
 import importlib.util
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
-from typing import Callable, TypeAlias
+from typing import Callable, Protocol, TypeAlias, cast
 
 from .hack import Hack
 
@@ -75,8 +74,11 @@ class NearMiss:
     reason: str
 
 
-_Claims: TypeAlias = Callable[[Path], Hack | NearMiss | None]
-_LoadClaims: TypeAlias = Callable[[], _Claims]
+class _AdapterModule(Protocol):
+    def claims(self, root: Path) -> Hack | NearMiss | None: ...
+
+
+_LoadAdapter: TypeAlias = Callable[[], _AdapterModule]
 
 
 @dataclass(frozen=True)
@@ -116,8 +118,8 @@ def ask_adapter(
     own near-miss, one that fails or says nothing, or is not installed, gets one
     written here, because the caller named it and needs to be told why it did
     not mount."""
-    registry: dict[str, _LoadClaims] = dict(_get_registered_hacks(hack_path))
-    load: _LoadClaims | None = registry.get(name)
+    registry: dict[str, _LoadAdapter] = dict(_get_registered_hacks(hack_path))
+    load: _LoadAdapter | None = registry.get(name)
     if load is None:
         return NearMiss(name, "no adapter by that name is installed")
     answer: Hack | NearMiss | None = _ask_one(root, name, load)
@@ -144,10 +146,11 @@ def mount(root: Path, hack_path: Path | None = None) -> Hack:
     raise UnknownTree(_explain_no_claim(root, claims.missed))
 
 
-def _ask_one(root: Path, name: str, load: _LoadClaims) -> Hack | NearMiss | None:
+def _ask_one(root: Path, name: str, load: _LoadAdapter) -> Hack | NearMiss | None:
     """One adapter's answer; a failure to load or to answer is a near-miss."""
     try:
-        answer: Hack | NearMiss | None = load()(root)
+        adapter: _AdapterModule = load()
+        answer: Hack | NearMiss | None = adapter.claims(root)
     except Exception as exc:  # a third-party adapter is now in the loop
         return NearMiss(name, f"could not answer: {type(exc).__name__}: {exc}")
     if isinstance(answer, (Hack, NearMiss)):
@@ -173,27 +176,23 @@ def _explain_no_claim(root: Path, missed: list[NearMiss]) -> str:
 
 
 def _get_registered_hacks(
-        hack_path: Path | None) -> list[tuple[str, _LoadClaims]]:
+        hack_path: Path | None) -> list[tuple[str, _LoadAdapter]]:
     """Each registered adapter as `(name, load)`, sorted by name for stable
-    messages. `load()` imports the adapter and returns its `claims` — deferred,
+    messages. `load()` imports the adapter and returns its module — deferred,
     so enumerating the registry imports no reader, writer or linter, only the
-    predicate that gets asked. A `--hack-path` override replaces the entry point
+    module that gets asked. A `--hack-path` override replaces the entry point
     of the same name, which is how an author iterates on `prism` without
     reinstalling over the installed one."""
-    reg: dict[str, _LoadClaims] = {}
+    reg: dict[str, _LoadAdapter] = {}
     for ep in importlib.metadata.entry_points(group=_GROUP):
-        reg[ep.name] = partial(_load_claims, ep)
+        reg[ep.name] = ep.load
     if hack_path is not None:
         name, load = _load_hack_from_path(Path(hack_path))
         reg[name] = load
     return sorted(reg.items())
 
 
-def _load_claims(entry_point: importlib.metadata.EntryPoint) -> _Claims:
-    return getattr(entry_point.load(), "claims")
-
-
-def _load_hack_from_path(path: Path) -> tuple[str, _LoadClaims]:
+def _load_hack_from_path(path: Path) -> tuple[str, _LoadAdapter]:
     """A `--hack-path` adapter, loaded from a file rather than the registry: the
     `claim.py` inside a directory, or the file itself, named for its package so
     an override of `prism` replaces prism. Loaded this way it has no package to
@@ -203,12 +202,12 @@ def _load_hack_from_path(path: Path) -> tuple[str, _LoadClaims]:
     claim = path / "claim.py" if path.is_dir() else path
     name = claim.parent.name if claim.name == "claim.py" else claim.stem
 
-    def load() -> _Claims:
+    def load() -> _AdapterModule:
         spec = importlib.util.spec_from_file_location(f"_hack_path_{name}", claim)
         if spec is None or spec.loader is None:
             raise ImportError(f"{claim} is not an importable Python module")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        return getattr(module, "claims")
+        return cast(_AdapterModule, module)
 
     return name, load

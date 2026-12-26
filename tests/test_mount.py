@@ -4,7 +4,8 @@
 Every adapter here is a fake with a neutral name (`alpha`, `beta`, `gamma`), so
 the mount is tested as a registry it asks in turn and nothing else. The registry
 is controlled by replacing `importlib.metadata.entry_points` with real
-`EntryPoint` objects, so `_load_claims` and `_get_registered_hacks` run for real.
+`EntryPoint` objects, so `EntryPoint.load` and `_get_registered_hacks` run for
+real.
 
 Each test is a strict expected failure until the group's code exists: it must
 fail on its own assertion (a name that is not built yet is asserted, not
