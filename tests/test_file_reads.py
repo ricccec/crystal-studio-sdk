@@ -175,7 +175,6 @@ def small_tree(*names: str) -> Generator[Path]:
 
 # --------------------------------------------------------------------------- through the copy
 
-@expected_failure("a file read through the copy, by any of its reads, is not reported")
 def test_an_adapter_that_reads_through_the_copy_passes() -> None:
     contents: list[object] = []
 
@@ -200,7 +199,6 @@ def test_an_adapter_that_reads_through_the_copy_passes() -> None:
 
 # --------------------------------------------------------------------------- past the copy
 
-@expected_failure("a source file the adapter opens itself is reported by its path")
 def test_a_source_file_read_past_the_copy_is_reported_with_its_path() -> None:
     def read_past(root: Path, files: ParsedTree, asked: Asked) -> None:
         if asked.question == "read_blocks":
@@ -212,7 +210,6 @@ def test_a_source_file_read_past_the_copy_is_reported_with_its_path() -> None:
         need_one_sentence_for_each(sentences, [SCRIPT])
 
 
-@expected_failure("every suffix of a hand-written source file is watched")
 def test_a_source_file_of_every_suffix_is_reported() -> None:
     names: list[str] = [f"data/file{suffix}" for suffix in world.SOURCE]
     with small_tree(*names) as root:
@@ -221,7 +218,6 @@ def test_a_source_file_of_every_suffix_is_reported() -> None:
         need_one_sentence_for_each(sentences, names)
 
 
-@expected_failure("a source file is reported however it is opened")
 def test_a_source_file_opened_any_way_is_reported() -> None:
     names: list[str] = ["ways/path.asm", "ways/text.asm", "ways/bytes.asm",
                         "ways/descriptor.asm"]
@@ -244,7 +240,6 @@ def test_a_source_file_opened_any_way_is_reported() -> None:
         need_one_sentence_for_each(sentences, names)
 
 
-@expected_failure("a file is reported once, however often it is opened")
 def test_each_file_read_past_the_copy_gets_one_sentence() -> None:
     def read_at_every_question(root: Path, files: ParsedTree, asked: Asked) -> None:
         (root / SCRIPT).read_bytes()
@@ -257,7 +252,6 @@ def test_each_file_read_past_the_copy_gets_one_sentence() -> None:
         need_one_sentence_for_each(sentences, [SCRIPT, BLOCKS_FILE])
 
 
-@expected_failure("a file the adapter opens while it is being built is reported")
 def test_a_read_at_build_time_is_reported() -> None:
     def read_past(root: Path, files: ParsedTree) -> None:
         (root / CONSTANTS).read_text(encoding="utf-8")
@@ -268,7 +262,6 @@ def test_a_read_at_build_time_is_reported() -> None:
         need_one_sentence_for_each(sentences, [CONSTANTS])
 
 
-@expected_failure("every question of the reader is asked, for every map and listed kind")
 def test_a_read_in_any_question_for_any_map_is_reported() -> None:
     questions: list[Asked] = [Asked("list_maps"), Asked("list_schemas")]
     for map_label in MAPS:
@@ -289,7 +282,6 @@ def test_a_read_in_any_question_for_any_map_is_reported() -> None:
         need_one_sentence_for_each(sentences, names)
 
 
-@expected_failure("a question answered Unreadable does not end the check")
 def test_an_unreadable_answer_leaves_the_other_questions_asked() -> None:
     def refuse_town_read_past_for_route(root: Path, files: ParsedTree, asked: Asked) -> None:
         if asked.map == "Town":
@@ -308,7 +300,6 @@ def test_an_unreadable_answer_leaves_the_other_questions_asked() -> None:
         need_one_sentence_for_each(sentences, names)
 
 
-@expected_failure("reading a file through the copy does not excuse opening it as well")
 def test_a_file_read_through_the_copy_and_past_it_is_reported() -> None:
     def read_both_ways(root: Path, files: ParsedTree, asked: Asked) -> None:
         if asked.question != "read_blocks":
@@ -324,7 +315,6 @@ def test_a_file_read_through_the_copy_and_past_it_is_reported() -> None:
         need_one_sentence_for_each(sentences, [SCRIPT, BLOCKS_FILE])
 
 
-@expected_failure("a read the copy refuses does not stop later opens being seen")
 def test_a_failed_read_through_the_copy_leaves_the_check_watching() -> None:
     broken: AsmPath = AsmPath("maps/Broken.asm")
     refusals: list[Unreadable] = []
@@ -346,7 +336,6 @@ def test_a_failed_read_through_the_copy_leaves_the_check_watching() -> None:
         need_one_sentence_for_each(sentences, [SCRIPT])
 
 
-@expected_failure("a read cached before the check does not hide the adapter's read")
 def test_a_read_cached_before_the_check_is_still_reported() -> None:
     @lru_cache(maxsize=None)
     def read_cached(path: Path) -> str:
@@ -374,7 +363,6 @@ def test_a_read_cached_before_the_check_is_still_reported() -> None:
         need_one_sentence_for_each(sentences, [SCRIPT])
 
 
-@expected_failure("a file of the tree is reported when the root was given through a link")
 def test_a_source_file_opened_by_its_resolved_path_is_reported() -> None:
     def read_resolved(root: Path, files: ParsedTree, asked: Asked) -> None:
         if asked.question == "read_blocks":
@@ -390,7 +378,6 @@ def test_a_source_file_opened_by_its_resolved_path_is_reported() -> None:
 
 # --------------------------------------------------------------------------- what is not source
 
-@expected_failure("a built ROM, a save and a symbol file may be read from the tree")
 def test_a_file_that_is_not_source_may_be_read_from_the_tree() -> None:
     built: list[str] = ["game.sym", "game.gbc", "game.sav"]
     with small_tree(*built) as root:
@@ -399,7 +386,6 @@ def test_a_file_that_is_not_source_may_be_read_from_the_tree() -> None:
         need_one_sentence_for_each(sentences, [SCRIPT])
 
 
-@expected_failure("a folder that is never source is not watched")
 def test_a_file_in_a_folder_that_holds_no_source_may_be_read() -> None:
     skipped: list[str] = [f"{folder}/made{world.SOURCE[0]}" for folder in sorted(world.SKIP)]
     skipped.append("maps/build/made.asm")
@@ -409,7 +395,6 @@ def test_a_file_in_a_folder_that_holds_no_source_may_be_read() -> None:
         need_one_sentence_for_each(sentences, [SCRIPT])
 
 
-@expected_failure("only the folders under the root decide what is not source")
 def test_a_tree_inside_a_folder_named_build_is_still_watched() -> None:
     with tempfile.TemporaryDirectory() as folder:
         root: Path = Path(folder) / "build" / "tree"
@@ -419,7 +404,6 @@ def test_a_tree_inside_a_folder_named_build_is_still_watched() -> None:
         need_one_sentence_for_each(sentences, [SCRIPT])
 
 
-@expected_failure("a source file outside the tree is not one of the tree's")
 def test_a_source_file_outside_the_tree_may_be_read() -> None:
     with small_tree() as root:
         write_on_disk(root.parent, "tree-beside/outside.asm")
@@ -436,7 +420,6 @@ def test_a_source_file_outside_the_tree_may_be_read() -> None:
 
 # --------------------------------------------------------------------------- one check, one answer
 
-@expected_failure("each check answers for the opens made while it ran, and no others")
 def test_each_check_reports_its_own_reads_only() -> None:
     with small_tree() as root:
         first_builder: BuildHack = make_builder_reading_past(SCRIPT)
