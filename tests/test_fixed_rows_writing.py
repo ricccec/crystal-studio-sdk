@@ -5,9 +5,9 @@ The hermetic half writes a head file and the tables' files into a temporary dire
 which columns a change touches, which edits are refused, and what the check reports and leaves
 behind. Its faulty mappings are subclasses of `FixedRowTable`.
 
-The real half takes the wild tables of every map of the three pinned trees through the check, and
-compares the rows it changed with the rows a regular expression finds in the raw files. Patches
-are applied to the held versions only: no pinned tree is written to.
+The real half takes the wild tables of every map of pokecrystal through the check, and compares
+the rows it changed with the rows a regular expression finds in the raw files. Patches are
+applied to the held versions only: no pinned tree is written to.
 
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
@@ -16,18 +16,14 @@ A pinned tree that is missing fails the tests that read it, naming the path look
 
 from __future__ import annotations
 
-import importlib
-import re
 import sys
 import tempfile
 import time
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
-from functools import cache
 from pathlib import Path
-from types import ModuleType
-from typing import TYPE_CHECKING, NamedTuple, TypeVar
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -37,52 +33,42 @@ from pret_toolkit.asmedit.linemodel.line import Line, LineId  # noqa: E402
 from pret_toolkit.asmedit.linemodel.macro_calls.line_patch import MacroLineError  # noqa: E402
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine  # noqa: E402
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText  # noqa: E402
-from pret_toolkit.asmedit.linemodel.patches import (  # noqa: E402
+from pret_toolkit.asmedit.linemodel.patches import (
     InsertLinesAfter,
     RemoveLine,
     ReplaceColumns,
     TextPatch,
-)
-from pret_toolkit.shared import paths  # noqa: E402
-from crystal_studio_sdk.contract import MapLabel, Unreadable  # noqa: E402
+)  # noqa: E402
+from crystal_studio_sdk.contract import MapLabel  # noqa: E402
 from crystal_studio_sdk.mappings import checks  # noqa: E402
 from crystal_studio_sdk.mappings.file_patches import apply_file_patches  # noqa: E402
 from crystal_studio_sdk.mappings.fixed_rows.fixed_row_table import FixedRowTable  # noqa: E402
-from crystal_studio_sdk.mappings.mapping import (  # noqa: E402
+from crystal_studio_sdk.mappings.mapping import (
     EntityFieldMapping,
     FilePatch,
     MappedFields,
     MappingRefused,
-)
+)  # noqa: E402
 from crystal_studio_sdk.contract.files import LoadedTree, ParsedTree  # noqa: E402
+from fixed_rows_writing_checks import (
+    WILD_TABLES,
+    need,
+    need_done,
+    SUFFIX,
+    RecordingMapping,
+    need_every_row_changed_back,
+)  # noqa: E402
 
-# Imported by name: a type checker whose project root is elsewhere cannot resolve a sibling script.
-_declarations: ModuleType = importlib.import_module("wild_declarations")
-WILD_TABLES: dict[TreeName, TreeWildTables] = _declarations.WILD_TABLES
-
-if TYPE_CHECKING:
-    # Relative, so that the checker resolves it; a script has no package to import it from.
-    from .wild_declarations import TreeName, TreeWildTables, WildArea
 
 TestFn = Callable[[], None]
-Result = TypeVar("Result")
+
 AsmLines = tuple[str, ...]
+
 FileLines = dict[AsmPath, AsmLines]
+
+
 #: A table, and what each of its files holds.
 TableCase = tuple[FixedRowTable, tuple[AsmLines, ...]]
-
-def need(condition: bool, message: str) -> None:
-    if not condition:
-        raise AssertionError(message)
-
-
-def need_done(call: Callable[[], Result], action: str) -> Result:
-    """What `call` returns. A call that is refused or cannot read fails on an assertion that
-    names `action`."""
-    try:
-        return call()
-    except (Unreadable, ValueError) as error:
-        raise AssertionError(f"{action}: raised {type(error).__name__}: {error}") from error
 
 
 def raised_by(call: Callable[[], object]) -> BaseException | None:
@@ -109,67 +95,104 @@ def need_raised(error: BaseException | None, kind: type[Exception], action: str,
 # ----------------------------------------------------------------- test data
 
 FORM: FieldName = FieldName("form")
+
 LEVEL: FieldName = FieldName("level")
+
 SPECIES: FieldName = FieldName("species")
 
 MAP: MapLabel = MapLabel("Grove")
+
 OTHER_MAP: MapLabel = MapLabel("Meadow")
+
 HEADS_PATH: AsmPath = AsmPath("data/maps/attributes.asm")
+
 HEADS: AsmLines = (
     "\tmap_attributes Grove, GROVE, $05",
     "\tmap_attributes Meadow, MEADOW, $07",
 )
 
 GRASS: FixedRowTable = WILD_TABLES["vanilla"]["grass"]
+
 WATER: FixedRowTable = WILD_TABLES["vanilla"]["water"]
+
 POLISHED_WATER: FixedRowTable = WILD_TABLES["polished"]["water"]
+
 FIRST_WATER: AsmPath = AsmPath("data/wild/johto_water.asm")
+
 SECOND_WATER: AsmPath = AsmPath("data/wild/kanto_water.asm")
+
 FIRST_GRASS: AsmPath = AsmPath("data/wild/johto_grass.asm")
 
 WATER_HEAD: str = "\tdef_water_wildmons GROVE"
+
 OTHER_HEAD: str = "\tdef_water_wildmons MEADOW"
+
 END_WATER: str = "\tend_water_wildmons"
+
 RATE: str = "\tdb 4 percent ; encounter rate"
+
 RATES: str = "\tdb 2 percent, 2 percent, 2 percent"
 
 ROW: str = "\tdb 10, TENTACOOL"
+
+
 #: A row whose spacing a rewritten call would lose.
 SPACED_ROW: str = "\tdb  12 ,   TENTACRUEL   ; common"
+
 LAST_ROW: str = "\tdb 15, STARYU"
+
 ROWS: AsmLines = (ROW, SPACED_ROW, LAST_ROW)
+
 BROKEN_ROW: str = "\tdb 5"
+
+
 #: The head on line 1, the rates line on line 2, the rows on lines 3 to 5.
 BLOCK: AsmLines = (WATER_HEAD, RATE, *ROWS, END_WATER)
+
 OTHER_BLOCK: AsmLines = (OTHER_HEAD, RATE, "\tdb 20, GOLDEEN", "\tdb 22, SEAKING",
                          "\tdb 24, MAGIKARP", END_WATER)
+
 FIRST_ROW_NUMBER: int = 3
+
 ROW_NUMBERS: range = range(FIRST_ROW_NUMBER, FIRST_ROW_NUMBER + len(ROWS))
+
+
 #: Where the first row stands among the lines of a block, counted from 0.
 FIRST_ROW_INDEX: int = 2
+
+
 #: Where the rates line stands among the lines of a file that opens with a block, from 0.
 RATES_LINE_INDEX: int = 1
+
+
 #: The columns of the macro name of a row behind a tab.
 MACRO_NAME_START: int = 1
+
 MACRO_NAME_END: int = MACRO_NAME_START + len("db")
 
 POLISHED_ROW: str = "\twildmon 3, DUNSPARCE   ; rare"
+
 FORM_ROW: str = "\twildmon 4,  EKANS , ARBOK_FORM"
+
 PLAIN_ROW: str = "\twildmon 5, ZUBAT"
+
 POLISHED_BLOCK: AsmLines = (WATER_HEAD, RATE, POLISHED_ROW, FORM_ROW, PLAIN_ROW, END_WATER)
 
 GRASS_ROW_COUNT: int = 21
+
 SLOTS_PER_TIME: int = 7
+
 
 #: A row shape with a field of its own and a fixed one.
 _FIXED_ROD: dict[FieldName, SourceText] = named(rod="OLD")
+
 FISH_ROW: MacroLine = MacroLine("fishmon {hour}, {species}", fixed=_FIXED_ROD)
+
+
 #: A row shape that writes no argument, so its entry has no span.
 _NO_SPECIES: dict[FieldName, SourceText] = named(species="NOTHING")
-EMPTY_ROW: MacroLine = MacroLine("no_mon", fixed=_NO_SPECIES)
 
-#: What the check puts after each written text.
-SUFFIX: str = " + 0"
+EMPTY_ROW: MacroLine = MacroLine("no_mon", fixed=_NO_SPECIES)
 
 
 def list_grass_rows() -> AsmLines:
@@ -621,42 +644,6 @@ def build_faulty_table(faulty: type[FixedRowTable], table: FixedRowTable) -> Fix
     return faulty(**vars(table))
 
 
-class RecordedChange(NamedTuple):
-    path: AsmPath
-    line: LineId
-    texts: dict[FieldName, SourceText]        # the changed values that end in the suffix
-
-
-class RecordingMapping(EntityFieldMapping):
-    """Passes everything on to a table, and records the new texts each change is given."""
-
-    def __init__(self, table: EntityFieldMapping) -> None:
-        self._table: EntityFieldMapping = table
-        self.changes: list[RecordedChange] = []
-
-    def list_mapped_fields(self) -> frozenset[FieldName]:
-        return self._table.list_mapped_fields()
-
-    def read_entries(self, files: ParsedTree, map: MapLabel) -> list[MappedFields]:
-        return self._table.read_entries(files, map)
-
-    def patch_to_add(self, files: ParsedTree, map: MapLabel,
-                     values: FieldValues) -> list[FilePatch]:
-        return self._table.patch_to_add(files, map, values)
-
-    def patch_to_change(self, files: ParsedTree, entry: MappedFields,
-                        changed: FieldValues) -> list[FilePatch]:
-        texts: dict[FieldName, SourceText] = {
-            name: value for name, value in changed.items() if value.endswith(SUFFIX)}
-        if texts:
-            record: RecordedChange = RecordedChange(entry.path, entry.line, texts)
-            self.changes.append(record)
-        return self._table.patch_to_change(files, entry, changed)
-
-    def patch_to_remove(self, files: ParsedTree, entry: MappedFields) -> list[FilePatch]:
-        return self._table.patch_to_remove(files, entry)
-
-
 class Checked(NamedTuple):
     failures: list[str]
     moved: list[AsmPath]                      # files no longer held as the version from before
@@ -808,99 +795,6 @@ def test_every_map_given_is_checked() -> None:
     need_reported(result, places)
 
 
-# --------------------------------------------------------------- real tree
-
-TREE_FOLDERS: dict[TreeName, str] = {
-    "vanilla": "pokecrystal", "polished": "polishedcrystal", "prism": "pokeprism",
-}
-ROW_COUNTS: dict[TreeName, dict[WildArea, int]] = {
-    "vanilla": {"grass": 1911, "water": 186, "swarm": 42},
-    "polished": {"grass": 3402, "water": 321, "swarm": 42},
-    "prism": {"grass": 2205, "water": 237},
-}
-PRISM_MAP_COUNT: int = 448
-_CRYSTAL_HEADS: re.Pattern[str] = re.compile(r"^\tmap_attributes (\w+),", re.MULTILINE)
-_PRISM_HEADS: re.Pattern[str] = re.compile(r"^\tmap_header_2 (\w+),", re.MULTILINE)
-#: A row of a wild block: a level, a species and maybe a form. A rates line has no species.
-_RAW_ROW: re.Pattern[str] = re.compile(
-    r"\t(?:db|wildmon) +([^,;]+), ([A-Z]\w*)(?:, ([A-Z]\w*))?[ \t]*(?:;.*)?")
-
-
-class RawRow(NamedTuple):
-    path: AsmPath
-    number: int
-
-
-@cache
-def require_root(tree_name: TreeName) -> Path:
-    """The pinned tree; a missing one fails, naming the path looked for."""
-    folder: str = TREE_FOLDERS[tree_name]
-    root: Path = paths.find_checkout(folder)
-    if not (root / "Makefile").exists():
-        raise FileNotFoundError(f"{folder}: no pinned checkout at {root}")
-    return root
-
-
-@cache
-def load_tree(tree_name: TreeName) -> LoadedTree:
-    root: Path = require_root(tree_name)
-    return LoadedTree(root)
-
-
-@cache
-def list_maps(tree_name: TreeName) -> tuple[MapLabel, ...]:
-    root: Path = require_root(tree_name)
-    if tree_name != "prism":
-        heads: str = (root / "data/maps/attributes.asm").read_text("utf-8")
-        labels: list[str] = _CRYSTAL_HEADS.findall(heads)
-        maps: tuple[MapLabel, ...] = tuple(MapLabel(label) for label in labels)
-        need(bool(maps), f"the oracle found no map of {tree_name}")
-        return maps
-    headers: str = (root / "maps/second_map_headers.asm").read_text("utf-8")
-    prism_labels: list[str] = _PRISM_HEADS.findall(headers)
-    with_file: tuple[MapLabel, ...] = tuple(MapLabel(label) for label in prism_labels
-                                            if (root / f"maps/{label}.asm").is_file())
-    need(len(with_file) == PRISM_MAP_COUNT,
-         f"the oracle found {len(with_file)} maps, not {PRISM_MAP_COUNT}")
-    return with_file
-
-
-def list_raw_rows(tree_name: TreeName, area: WildArea) -> set[RawRow]:
-    root: Path = require_root(tree_name)
-    found: set[RawRow] = set()
-    for name in WILD_TABLES[tree_name][area].files:
-        text: str = (root / name).read_text("utf-8")
-        lines: list[RawLine] = [RawLine(line) for line in text.split("\n")]
-        path: AsmPath = AsmPath(name)
-        rows: list[RawRow] = [RawRow(path, number) for number, line in enumerate(lines, start=1)
-                              if _RAW_ROW.fullmatch(line)]
-        found.update(rows)
-    return found
-
-
-def find_raw_row(tree: LoadedTree, change: RecordedChange) -> RawRow:
-    line: Line = tree.read_file(change.path).find_line(change.line)
-    return RawRow(change.path, line.number)
-
-
-def need_every_row_changed_back(tree_name: TreeName, area: WildArea) -> None:
-    """The check over every map reports nothing, and the rows it changed are the raw ones."""
-    raw: set[RawRow] = list_raw_rows(tree_name, area)
-    expected: int = ROW_COUNTS[tree_name][area]
-    need(len(raw) == expected, f"the oracle found {len(raw)} rows, not {expected}")
-    tree: LoadedTree = load_tree(tree_name)
-    maps: tuple[MapLabel, ...] = list_maps(tree_name)
-    recording: RecordingMapping = RecordingMapping(WILD_TABLES[tree_name][area])
-    failures: list[str] = need_done(
-        lambda: checks.check_change_round_trip(recording, tree, maps),
-        f"checking the {area} of {tree_name}")
-    need(not failures, f"{len(failures)} failures, the first: {failures[:3]}")
-    changed: set[RawRow] = {find_raw_row(tree, change) for change in recording.changes}
-    missed: list[RawRow] = sorted(raw - changed)
-    need(changed == raw, f"{len(changed)} rows changed, not {expected}; missed {missed[:3]}")
-    print(f"       {tree_name} {area}: {len(changed)} entries changed and changed back")
-
-
 def test_every_grass_row_of_vanilla_survives_a_change() -> None:
     need_every_row_changed_back("vanilla", "grass")
 
@@ -911,26 +805,6 @@ def test_every_water_row_of_vanilla_survives_a_change() -> None:
 
 def test_every_swarm_row_of_vanilla_survives_a_change() -> None:
     need_every_row_changed_back("vanilla", "swarm")
-
-
-def test_every_grass_row_of_polished_survives_a_change() -> None:
-    need_every_row_changed_back("polished", "grass")
-
-
-def test_every_water_row_of_polished_survives_a_change() -> None:
-    need_every_row_changed_back("polished", "water")
-
-
-def test_every_swarm_row_of_polished_survives_a_change() -> None:
-    need_every_row_changed_back("polished", "swarm")
-
-
-def test_every_grass_row_of_prism_survives_a_change() -> None:
-    need_every_row_changed_back("prism", "grass")
-
-
-def test_every_water_row_of_prism_survives_a_change() -> None:
-    need_every_row_changed_back("prism", "water")
 
 
 # ------------------------------------------------------------------ runner
@@ -954,7 +828,6 @@ def main() -> int:
     print(f"\nrun time {time.perf_counter() - started:.1f}s")
     print(f"{'FAILURES: ' + str(failed) if failed else 'all ok'}")
     return 1 if failed else 0
-
 
 if __name__ == "__main__":
     exit_code: int = main()

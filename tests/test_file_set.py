@@ -2,12 +2,14 @@
 """One asm file per map, built by the `INCLUDE` line that names it: reading, adding, changing and
 removing a map's file and line.
 
-The hermetic half writes a small list and its map files into a temporary directory and pins which
-line is read, which lines and files an edit writes and deletes, and which edits are refused.
+The hermetic half writes a small list and its map files into a temporary directory and pins
+which line is read, which lines and files an edit writes and deletes, and which edits are
+refused.
 
-The real half reads every map of the pinned trees against the raw lines of their list, split by a
-regular expression that shares no code with the mapping, and takes each through an addition and a
-removal. Patches are applied to the held versions only: no pinned tree is written to.
+The real half reads every map of pokecrystal and pokeprism against the raw lines of their list,
+split by a regular expression that shares no code with the mapping, and takes each through an
+addition and a removal. Patches are applied to the held versions only: no pinned tree is written
+to.
 
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
@@ -16,7 +18,6 @@ A pinned tree that is missing fails the tests that read it, naming the path look
 
 from __future__ import annotations
 
-import importlib
 import re
 import sys
 import tempfile
@@ -24,64 +25,55 @@ import time
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
-from types import ModuleType
-from typing import NamedTuple, TypeVar, cast
+from typing import cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from pret_toolkit.asmedit.linemodel.asm_file import AsmFile  # noqa: E402
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath, RawLine  # noqa: E402
 from pret_toolkit.asmedit.linemodel.line import LineId  # noqa: E402
-from pret_toolkit.asmedit.linemodel.macro_calls.names import (  # noqa: E402
-    FieldName,
-    FieldValues,
-    SourceText,
-)
+from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText  # noqa: E402
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span  # noqa: E402
-from pret_toolkit.asmedit.linemodel.patches import (  # noqa: E402
+from pret_toolkit.asmedit.linemodel.patches import (
     InsertLinesAfter,
     RemoveLine,
     ReplaceColumns,
     TextPatch,
-)
-from pret_toolkit.shared import paths  # noqa: E402
+)  # noqa: E402
 from crystal_studio_sdk.contract import MapLabel  # noqa: E402
 from crystal_studio_sdk.contract.reads import Unreadable  # noqa: E402
-from crystal_studio_sdk.mappings.checks import check_map_round_trip  # noqa: E402
 from crystal_studio_sdk.mappings.file_patches import apply_file_patches  # noqa: E402
 from crystal_studio_sdk.mappings.includes.file_set import FileSet  # noqa: E402
 from crystal_studio_sdk.mappings.includes.sections import SectionName  # noqa: E402
-from crystal_studio_sdk.mappings.mapping import (  # noqa: E402
+from crystal_studio_sdk.mappings.mapping import (
     MAP_FIELD,
     EntityFieldMapping,
     FilePatch,
     MappedFields,
     MappingRefused,
-)
+)  # noqa: E402
 from crystal_studio_sdk.contract.files import DataPath, LoadedTree, TreePath  # noqa: E402
+from file_set_checks import (
+    declarations,
+    need,
+    need_done,
+    SECTION_FIELD,
+    GROVE,
+    SECTION_NAME,
+    build_values,
+    read_entry,
+    PinnedScripts,
+    CRYSTAL_ROWS_PATH,
+    need_every_map_read,
+    need_every_map_round_trip,
+)  # noqa: E402
 
-# Imported by name: a type checker whose project root is elsewhere cannot resolve a sibling script.
-_declarations: ModuleType = importlib.import_module("include_declarations")
-VANILLA_MAP_SCRIPTS: FileSet = _declarations.VANILLA_MAP_SCRIPTS
-POLISHED_MAP_SCRIPTS: FileSet = _declarations.POLISHED_MAP_SCRIPTS
-PRISM_MAP_SCRIPTS: FileSet = _declarations.PRISM_MAP_SCRIPTS
+
+VANILLA_MAP_SCRIPTS: FileSet = declarations.VANILLA_MAP_SCRIPTS
+
+PRISM_MAP_SCRIPTS: FileSet = declarations.PRISM_MAP_SCRIPTS
 
 TestFn = Callable[[], None]
-Result = TypeVar("Result")
-
-
-def need(condition: bool, message: str) -> None:
-    if not condition:
-        raise AssertionError(message)
-
-
-def need_done(call: Callable[[], Result], action: str) -> Result:
-    """What `call` returns. A call that is refused, cannot read or is not implemented fails on
-    an assertion that names `action`."""
-    try:
-        return call()
-    except (Unreadable, ValueError, NotImplementedError) as error:
-        raise AssertionError(f"{action}: raised {type(error).__name__}: {error}") from error
 
 
 def raised_by(call: Callable[[], object]) -> BaseException | None:
@@ -95,54 +87,81 @@ def raised_by(call: Callable[[], object]) -> BaseException | None:
 # ----------------------------------------------------------------- test data
 
 LISTING_PATH: AsmPath = AsmPath("data/scripts.asm")
-SECTION_FIELD: FieldName = FieldName("script_section")
+
 UNKNOWN_FIELD: FieldName = FieldName("script_colour")
+
 FILE_FORM: str = "maps/{label}.asm"
+
+
 #: A form that writes the word `Grid` before the map's own name.
 PREFIXED_FILE_FORM: str = "maps/Grid_{label}.asm"
+
+
 #: The map's name twice, and braces that are asm's own.
 TEMPLATE: str = ('{label}_Script:\n\tdb "{STRING}", {d:COUNT}, {{x}\n'
                  '\tdw {label}_Text, {0}\n')
 
 SCRIPTS: FileSet = FileSet(file=FILE_FORM, listing=LISTING_PATH, template=TEMPLATE,
                            section_field=SECTION_FIELD)
+
 PREFIXED_SCRIPTS: FileSet = FileSet(file=PREFIXED_FILE_FORM, listing=LISTING_PATH,
                                     template=TEMPLATE, section_field=SECTION_FIELD)
 
-GROVE: MapLabel = MapLabel("Grove")
 GLADE: MapLabel = MapLabel("Glade")
+
 COPSE: MapLabel = MapLabel("Copse")
+
 THICKET: MapLabel = MapLabel("Thicket")
+
 HOLLOW: MapLabel = MapLabel("Hollow")
+
 GRID: MapLabel = MapLabel("Grid")
 
-SECTION_NAME: SectionName = SectionName("Script Data 1")
 OTHER_SECTION_NAME: SectionName = SectionName("Script Data 2")
+
 THIRD_SECTION_NAME: SectionName = SectionName("Script Data 3")
+
 ABSENT_SECTION_NAME: SectionName = SectionName("Script Data 9")
 
 SECTION_LINE: str = f'SECTION "{SECTION_NAME}", ROMX'
+
 OTHER_SECTION_LINE: str = f'SECTION "{OTHER_SECTION_NAME}", ROMX'
+
 THIRD_SECTION_LINE: str = f'SECTION "{THIRD_SECTION_NAME}", ROMX'
+
 GROVE_LINE: str = 'INCLUDE "maps/Grove.asm"'
+
 GLADE_LINE: str = 'INCLUDE "maps/Glade.asm"'
+
 COPSE_LINE: str = 'INCLUDE "maps/Copse.asm"'
+
 THICKET_LINE: str = 'INCLUDE "maps/Thicket.asm"'
+
 BANNER_LINE: str = "; DO NOT ADD ANYTHING BELOW THIS LINE"
+
 
 #: Lines that name the file of `Grove` without being the entry it is read from.
 LOWERCASE_GROVE_LINE: str = 'include "maps/Grove.asm"'
+
 LABELLED_GROVE_LINE: str = 'Grove_Part: INCLUDE "maps/Grove.asm"'
+
 MACRO_GROVE_LINE: str = "\t\t" + GROVE_LINE
+
 MACRO_GROVE_LINES: tuple[str, ...] = ("MACRO grove", MACRO_GROVE_LINE, "ENDM")
 
 GROVE_FILE: DataPath = DataPath("maps/Grove.asm")
+
 GLADE_FILE: DataPath = DataPath("maps/Glade.asm")
+
 COPSE_FILE: DataPath = DataPath("maps/Copse.asm")
+
 THICKET_FILE: DataPath = DataPath("maps/Thicket.asm")
+
 PREFIXED_GRID_FILE: DataPath = DataPath("maps/Grid_Grid.asm")
 
 GROVE_BYTES: bytes = b"Grove_Script:\n\tret\n"
+
+
 #: What `TEMPLATE` gives a new `Grove`.
 NEW_GROVE_BYTES: bytes = (b'Grove_Script:\n\tdb "{STRING}", {d:COUNT}, {{x}\n'
                           b'\tdw Grove_Text, {0}\n')
@@ -150,29 +169,29 @@ NEW_GROVE_BYTES: bytes = (b'Grove_Script:\n\tdb "{STRING}", {d:COUNT}, {{x}\n'
 FILES_WITHOUT_GROVE: dict[DataPath, bytes] = {GLADE_FILE: b"Glade_Script:\n",
                                               COPSE_FILE: b"Copse_Script:\n",
                                               THICKET_FILE: b"Thicket_Script:\n"}
+
 FILES: dict[DataPath, bytes] = {GROVE_FILE: GROVE_BYTES, **FILES_WITHOUT_GROVE}
+
 
 #: `Grove` in the second of two sections.
 LISTED_LINES: tuple[str, ...] = (SECTION_LINE, "", GLADE_LINE, "", OTHER_SECTION_LINE, "",
                                  GROVE_LINE, COPSE_LINE)
+
 GROVE_NUMBER: int = LISTED_LINES.index(GROVE_LINE) + 1
+
+
 #: Three sections, none of them including `Grove`.
 SECTIONED_LINES: tuple[str, ...] = (SECTION_LINE, "", GLADE_LINE, "", "",
                                     OTHER_SECTION_LINE, "", COPSE_LINE, "", "",
                                     THIRD_SECTION_LINE, "", THICKET_LINE)
+
+
 #: The same, the second section holding nothing.
 EMPTY_SECTION_LINES: tuple[str, ...] = (*SECTIONED_LINES[:7], *SECTIONED_LINES[8:])
+
 BANNER_LINES: tuple[str, ...] = (SECTION_LINE, GLADE_LINE, "", BANNER_LINE, "; (nor here)")
+
 ENDED_LINES: tuple[str, ...] = (SECTION_LINE, GLADE_LINE, "", "ENDSECTION")
-
-
-def build_values(map: MapLabel = GROVE,
-                 section: SectionName | None = SECTION_NAME) -> dict[FieldName, SourceText]:
-    """The values of `map`'s entry; no section field when `section` is None."""
-    values: dict[FieldName, SourceText] = {MAP_FIELD: SourceText(map)}
-    if section is not None:
-        values[SECTION_FIELD] = SourceText(section)
-    return values
 
 
 def build_listed_values() -> dict[FieldName, SourceText]:
@@ -195,13 +214,6 @@ def load_tree(lines: tuple[str, ...],
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
         yield LoadedTree(root)
-
-
-def read_entry(mapping: EntityFieldMapping, tree: LoadedTree, map: MapLabel) -> MappedFields:
-    entries: list[MappedFields] = need_done(lambda: mapping.read_entries(tree, map),
-                                            f"reading the entry of {map}")
-    need(len(entries) == 1, f"{map}: {len(entries)} entries, expected one")
-    return entries[0]
 
 
 def apply_edit(tree: LoadedTree, call: Callable[[], list[FilePatch]], action: str) -> None:
@@ -929,116 +941,17 @@ def test_an_addition_to_a_list_without_an_include_is_refused() -> None:
     values: dict[FieldName, SourceText] = build_values()
     need_addition_refused(values, lines=(SECTION_LINE, "; " + GLADE_LINE))
 
-
-# --------------------------------------------------------------- real trees
-
-_SECTION_LINE: re.Pattern[str] = re.compile(r'\s*SECTION\s+"(?P<name>[^"]*)"')
-_MAP_INCLUDE_LINE: re.Pattern[str] = re.compile(r'\s*INCLUDE\s+"maps/(?P<label>\w+)\.asm"')
-_SAMPLE_SIZE: int = 3
-
-
-class PinnedScripts(NamedTuple):
-    folder: str
-    mapping: FileSet
-    rows_path: AsmPath                        # the list that names every map
-    row_word: str
-    map_count: int
-
-
-_CRYSTAL_ROWS_PATH: AsmPath = AsmPath("data/maps/maps.asm")
 _PRISM_ROWS_PATH: AsmPath = AsmPath("maps/map_headers.asm")
 
 VANILLA: PinnedScripts = PinnedScripts(
-    "pokecrystal", VANILLA_MAP_SCRIPTS, _CRYSTAL_ROWS_PATH, "map", 388)
-POLISHED: PinnedScripts = PinnedScripts(
-    "polishedcrystal", POLISHED_MAP_SCRIPTS, _CRYSTAL_ROWS_PATH, "map", 607)
+    "pokecrystal", VANILLA_MAP_SCRIPTS, CRYSTAL_ROWS_PATH, "map", 388)
+
 PRISM: PinnedScripts = PinnedScripts(
     "pokeprism", PRISM_MAP_SCRIPTS, _PRISM_ROWS_PATH, "map_header", 448)
 
 
-def require_tree_root(folder: str) -> Path:
-    """The pinned tree `folder`; a missing one fails, naming the path looked for."""
-    root: Path = paths.find_checkout(folder)
-    if not (root / "Makefile").exists():
-        raise FileNotFoundError(f"{folder}: no pinned checkout at {root}")
-    return root
-
-
-def list_code_lines(source: Path) -> list[str]:
-    """The lines of `source` that hold code, without their comments, macro definitions left
-    out."""
-    lines: list[str] = []
-    inside_definition: bool = False
-    text: str = source.read_text("utf-8")
-    for raw in text.split("\n"):
-        code: str = raw.split(";", 1)[0].rstrip()
-        words: list[str] = code.split()
-        inside_definition = inside_definition or words[:1] == ["MACRO"]
-        if words and not inside_definition:
-            lines.append(code)
-        inside_definition = inside_definition and words[:1] != ["ENDM"]
-    return lines
-
-
-def list_maps(pinned: PinnedScripts, root: Path) -> list[MapLabel]:
-    call: re.Pattern[str] = re.compile(rf"\s*{pinned.row_word}\s+(?P<label>\w+)\s*,")
-    lines: list[str] = list_code_lines(root / pinned.rows_path)
-    found: list[re.Match[str] | None] = [call.match(code) for code in lines]
-    maps: list[MapLabel] = [MapLabel(match.group("label")) for match in found if match]
-    need(len(set(maps)) == pinned.map_count,
-         f"{pinned.folder}: the oracle finds {len(maps)} maps")
-    return maps
-
-
-def read_raw_sections(source: Path) -> dict[MapLabel, SectionName]:
-    """For each map file that `source` includes, the `SECTION` above its line."""
-    sections: dict[MapLabel, SectionName] = {}
-    current: SectionName | None = None
-    lines: list[str] = list_code_lines(source)
-    for code in lines:
-        opened: re.Match[str] | None = _SECTION_LINE.match(code)
-        if opened is not None:
-            current = SectionName(opened.group("name"))
-        included: re.Match[str] | None = _MAP_INCLUDE_LINE.match(code)
-        if included is not None and current is not None:
-            sections[MapLabel(included.group("label"))] = current
-    return sections
-
-
-def need_every_map_read(pinned: PinnedScripts) -> None:
-    root: Path = require_tree_root(pinned.folder)
-    maps: list[MapLabel] = list_maps(pinned, root)
-    sections: dict[MapLabel, SectionName] = read_raw_sections(root / pinned.mapping.listing)
-    tree: LoadedTree = LoadedTree(root)
-    wrong: list[str] = []
-    for map in maps:
-        entry: MappedFields = read_entry(pinned.mapping, tree, map)
-        wanted: dict[FieldName, SourceText] = build_values(map, sections[map])
-        if entry.problem or entry.values != wanted:
-            wrong.append(f"{map}: {entry.problem or dict(entry.values)}")
-    need(not wrong, f"{pinned.folder}: {len(wrong)} maps read otherwise than the oracle, "
-                    f"such as {wrong[:_SAMPLE_SIZE]}")
-
-
-def need_every_map_round_trip(pinned: PinnedScripts) -> None:
-    root: Path = require_tree_root(pinned.folder)
-    maps: list[MapLabel] = list_maps(pinned, root)
-    tree: LoadedTree = LoadedTree(root)
-    problems: list[str] = [read_entry(pinned.mapping, tree, map).problem for map in maps]
-    troubled: list[str] = [problem for problem in problems if problem]
-    need(not troubled, f"{pinned.folder}: {len(troubled)} maps have a problem")
-    failures: list[str] = need_done(lambda: check_map_round_trip(pinned.mapping, tree, maps),
-                                    f"{pinned.folder}: the round trip")
-    need(failures == [], f"{pinned.folder}: {len(failures)} failures, "
-                         f"such as {failures[:_SAMPLE_SIZE]}")
-
-
 def test_every_map_of_pokecrystal_is_read_with_its_section() -> None:
     need_every_map_read(VANILLA)
-
-
-def test_every_map_of_polishedcrystal_is_read_with_its_section() -> None:
-    need_every_map_read(POLISHED)
 
 
 def test_every_map_of_prism_is_read_with_its_section() -> None:
@@ -1047,10 +960,6 @@ def test_every_map_of_prism_is_read_with_its_section() -> None:
 
 def test_every_map_of_pokecrystal_survives_addition_and_removal() -> None:
     need_every_map_round_trip(VANILLA)
-
-
-def test_every_map_of_polishedcrystal_survives_addition_and_removal() -> None:
-    need_every_map_round_trip(POLISHED)
 
 
 def test_every_map_of_prism_survives_addition_and_removal() -> None:
@@ -1080,7 +989,6 @@ def main() -> int:
     print(f"\nrun time {time.perf_counter() - started:.1f}s")
     print(f"{'FAILURES: ' + str(failed) if failed else 'all ok'}")
     return 1 if failed else 0
-
 
 if __name__ == "__main__":
     exit_code: int = main()

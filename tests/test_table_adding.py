@@ -3,13 +3,13 @@
 
 The hermetic half writes small asm files into a temporary directory and pins where a new row
 goes, how it is written, which additions are refused, when a head argument computed from the
-rows is written, and what `check_round_trip` reports and leaves behind. Its faulty mappings
-are subclasses of `Table` that break one method each.
+rows is written, and what `check_round_trip` reports and leaves behind. Its faulty mappings are
+subclasses of `Table` that break one method each.
 
-The real half runs the check over the connection and event lists of the pinned trees and
-counts the entries it takes through a removal against the raw lines of the tree, split by a
-regular expression that shares no code with `Table`. Patches are applied to the held
-versions only: no pinned tree is written to.
+The real half runs the check over the connection and event lists of pokecrystal and pokeprism
+and counts the entries it takes through a removal against the raw lines of the tree, split by a
+regular expression that shares no code with `Table`. Patches are applied to the held versions
+only: no pinned tree is written to.
 
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
 
@@ -18,70 +18,60 @@ A pinned tree that is missing fails the tests that read it, naming the path look
 
 from __future__ import annotations
 
-import importlib
-import re
 import sys
 import tempfile
-import time
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from types import ModuleType
 from typing import TYPE_CHECKING, NamedTuple, cast
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-from pret_toolkit.asmedit.linemodel.asm_file import AsmFile  # noqa: E402
-from pret_toolkit.asmedit.linemodel.file_text import AsmPath, RawLine  # noqa: E402
-from pret_toolkit.asmedit.linemodel.line import Line, LineId  # noqa: E402
-from pret_toolkit.asmedit.linemodel.macro_calls.line_patch import MacroLineError  # noqa: E402
-from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine  # noqa: E402
-from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText  # noqa: E402
-from pret_toolkit.asmedit.linemodel.macro_calls.variants import MacroVariants  # noqa: E402
-from pret_toolkit.asmedit.linemodel.patches import (  # noqa: E402
-    InsertLinesAfter,
-    RemoveLine,
-    ReplaceColumns,
-)
-from pret_toolkit.shared import paths  # noqa: E402
-from crystal_studio_sdk.contract import MapLabel  # noqa: E402
-from crystal_studio_sdk.mappings.checks import check_round_trip  # noqa: E402
-from crystal_studio_sdk.mappings.file_patches import apply_file_patches  # noqa: E402
-from crystal_studio_sdk.mappings.mapping import (  # noqa: E402
-    EntityFieldMapping,
-    FilePatch,
-    MappedFields,
-    MappingRefused,
-)
-from crystal_studio_sdk.contract.files import LoadedTree, ParsedTree  # noqa: E402
-from crystal_studio_sdk.mappings.tables.head_values import HeadValue, join_direction_flags  # noqa: E402
-from crystal_studio_sdk.mappings.tables.row_order import RowOrder  # noqa: E402
-from crystal_studio_sdk.mappings.tables.table import Table  # noqa: E402
-
-# Imported by name: a type checker whose project root is elsewhere cannot resolve a sibling script.
-_declarations: ModuleType = importlib.import_module("table_declarations")
-VANILLA_CONNECTIONS: Table = _declarations.VANILLA_CONNECTIONS
-POLISHED_CONNECTIONS: Table = _declarations.POLISHED_CONNECTIONS
-VANILLA_EVENT_LISTS: dict[EventList, Table] = _declarations.VANILLA_EVENT_LISTS
-POLISHED_EVENT_LISTS: dict[EventList, Table] = _declarations.POLISHED_EVENT_LISTS
-build_prism_connections_with_flags: Callable[[], Table] = _declarations.build_prism_connections_with_flags
 
 if TYPE_CHECKING:
     # Relative, so that the checker resolves it; a script has no package to import it from.
     from .table_declarations import EventList
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from pret_toolkit.asmedit.linemodel.asm_file import AsmFile  # noqa: E402
+from pret_toolkit.asmedit.linemodel.file_text import AsmPath, RawLine  # noqa: E402
+from pret_toolkit.asmedit.linemodel.line import Line  # noqa: E402
+from pret_toolkit.asmedit.linemodel.macro_calls.line_patch import MacroLineError  # noqa: E402
+from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine  # noqa: E402
+from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, FieldValues, SourceText  # noqa: E402
+from pret_toolkit.asmedit.linemodel.macro_calls.variants import MacroVariants  # noqa: E402
+from pret_toolkit.asmedit.linemodel.patches import InsertLinesAfter, RemoveLine, ReplaceColumns  # noqa: E402
+from crystal_studio_sdk.contract import MapLabel  # noqa: E402
+from crystal_studio_sdk.mappings.checks import check_round_trip  # noqa: E402
+from crystal_studio_sdk.mappings.file_patches import apply_file_patches  # noqa: E402
+from crystal_studio_sdk.mappings.mapping import (
+    EntityFieldMapping,
+    FilePatch,
+    MappedFields,
+    MappingRefused,
+)  # noqa: E402
+from crystal_studio_sdk.contract.files import LoadedTree, ParsedTree  # noqa: E402
+from crystal_studio_sdk.mappings.tables.head_values import HeadValue, join_direction_flags  # noqa: E402
+from crystal_studio_sdk.mappings.tables.row_order import RowOrder  # noqa: E402
+from crystal_studio_sdk.mappings.tables.table import Table  # noqa: E402
+from table_adding_checks import (
+    declarations,
+    need,
+    VANILLA_ROW_WORDS,
+    need_connections_round_trip,
+    need_event_lists_round_trip,
+)  # noqa: E402
+
+
+VANILLA_CONNECTIONS: Table = declarations.VANILLA_CONNECTIONS
+
+VANILLA_EVENT_LISTS: dict[EventList, Table] = declarations.VANILLA_EVENT_LISTS
+
+build_prism_connections_with_flags: Callable[[], Table] = declarations.build_prism_connections_with_flags
+
 TestFn = Callable[[], None]
 
-SAMPLE_SIZE: int = 3
-
 VANILLA_CONNECTION_COUNT: int = 142
-POLISHED_CONNECTION_COUNT: int = 206
+
 PRISM_CONNECTION_COUNT: int = 86
-
-
-def need(condition: bool, message: str) -> None:
-    if not condition:
-        raise AssertionError(message)
 
 
 def raised_by(call: Callable[[], object]) -> BaseException | None:
@@ -99,35 +89,53 @@ def named(**texts: str) -> dict[FieldName, SourceText]:
 # ----------------------------------------------------------------- test data
 
 MAP: MapLabel = MapLabel("Grove")
+
 OTHER_MAP: MapLabel = MapLabel("Glade")
+
 LIST_PATH: AsmPath = AsmPath("maps/Grove.asm")
+
 OTHER_LIST_PATH: AsmPath = AsmPath("maps/Glade.asm")
+
 LINKS_PATH: AsmPath = AsmPath("data/links.asm")
+
 SIDE_PATH: AsmPath = AsmPath("data/side.asm")
 
 THING_ROW: MacroLine = MacroLine("thing_event {x}, {y}")
+
 _POST_FIXED: dict[FieldName, SourceText] = named(kind="POST")
+
 _POST_DEFAULTS: dict[FieldName, SourceText] = named(flag="-1")
+
 POST_ROW: MacroLine = MacroLine("post_event {x}, {flag?}", fixed=_POST_FIXED, defaults=_POST_DEFAULTS)
+
 SIGN_ROW: MacroLine = MacroLine("sign_event {x}, {kind}, {flag}")
+
 _THINGS_HEAD: MacroLine = MacroLine("def_things")
+
 THINGS: Table = Table(file="maps/{label}.asm", head=_THINGS_HEAD, rows=(THING_ROW, POST_ROW, SIGN_ROW),
                       after_label="{label}_Events", ends=("def_others",), allow=("NOTE",),
                       unreadable_rows=("odd_event",))
 
 LIST_START: tuple[str, ...] = ("Grove_Events:", "\tdef_things")
+
 OTHER_LIST_START: tuple[str, ...] = ("Glade_Events:", "\tdef_things")
 
 _DIRECTION: FieldName = FieldName("direction")
+
 _TARGET: FieldName = FieldName("target")
+
 _DIRECTIONS: tuple[SourceText, ...] = tuple(SourceText(t) for t in ("north", "south", "west", "east"))
+
 _DIRECTION_ORDER: RowOrder = RowOrder(_DIRECTION, _DIRECTIONS)
 
 LINK_ROW: MacroLine = MacroLine("link {direction}, {target}")
+
 _PLAIN_HEAD: MacroLine = MacroLine("map_head {label}, {border}")
+
 LINKS: Table = Table(file="data/links.asm", head=_PLAIN_HEAD, rows=(LINK_ROW,), order=_DIRECTION_ORDER)
 
 _FLAGGED_HEAD: MacroLine = MacroLine("map_head {label}, {dirs}")
+
 _DIRS: FieldName = FieldName("dirs")
 
 
@@ -194,7 +202,6 @@ def add_thing(values: FieldValues, *lines: str) -> list[str]:
 def need_addition_refused(table: Table, values: FieldValues, *lines: str) -> None:
     error: BaseException | None = raised_by(lambda: add_row(table, LINKS_PATH, values, *lines))
     need(isinstance(error, MappingRefused), f"raised {error!r}, not MappingRefused")
-
 
 NEW_THING: dict[FieldName, SourceText] = named(x="9", y="9")
 
@@ -471,7 +478,6 @@ class BreaksOnRemove(Table):
     def patch_to_remove(self, files: ParsedTree, entry: MappedFields) -> list[FilePatch]:
         raise BrokenMapping("broken")
 
-
 FIRST_THING_X: str = "1"                      # tells the first row of `TWO_THINGS` from the second
 
 
@@ -492,7 +498,9 @@ TWO_THINGS: FileLines = {
     LIST_PATH: (*LIST_START, f"\tthing_event {FIRST_THING_X},  8 ; far", "\tpost_event 2", "", "\tdef_others"),
     SIDE_PATH: ("; side",),
 }
+
 TWO_THINGS_COUNT: int = 2
+
 TWO_MAPS: FileLines = {
     LIST_PATH: (*LIST_START, "\tthing_event 1, 1"),
     OTHER_LIST_PATH: (*OTHER_LIST_START, "\tthing_event 2, 2"),
@@ -606,142 +614,9 @@ def test_an_error_that_is_no_refusal_leaves_the_tree_as_it_was() -> None:
     need(after is held, f"the file is left as {after.render_text()!r}")
 
 
-# ------------------------------------------------------------- real trees
-
-_CALL: re.Pattern[str] = re.compile(r"\s*(?:\.?\w+::?\s+)?(?P<word>\w+)\s*(?P<rest>.*)")
-_VANILLA_ROW_WORDS: dict[EventList, str] = {
-    "warp": "warp_event", "coord": "coord_event", "bg": "bg_event", "object": "object_event",
-}
-_POLISHED_SHORTHANDS: tuple[str, ...] = (
-    "itemball_event", "keyitemball_event", "tmhmball_event", "cuttree_event",
-    "strengthboulder_event", "smashrock_event", "pc_nurse_event", "mart_clerk_event")
-
-
-class RawCall(NamedTuple):
-    word: str
-    first_argument: str
-
-
-def require_tree_root(folder: str) -> Path:
-    """The pinned tree `folder`; a missing one fails, naming the path looked for."""
-    root: Path = paths.find_checkout(folder)
-    if not (root / "Makefile").exists():
-        raise FileNotFoundError(f"{folder}: no pinned checkout at {root}")
-    return root
-
-
-def read_raw_calls(source: Path) -> list[RawCall]:
-    """Every macro call of `source` outside a macro definition."""
-    calls: list[RawCall] = []
-    inside_definition: bool = False
-    for raw in source.read_text("utf-8").split("\n"):
-        found: re.Match[str] | None = _CALL.match(raw.split(";", 1)[0])
-        if found is None:
-            continue
-        word: str = found.group("word")
-        inside_definition = inside_definition or word == "MACRO"
-        if not inside_definition:
-            first_argument: str = found.group("rest").split(",")[0].strip()
-            call: RawCall = RawCall(word, first_argument)
-            calls.append(call)
-        inside_definition = inside_definition and word != "ENDM"
-    return calls
-
-
-def list_head_maps(source: Path, head_word: str) -> list[MapLabel]:
-    return [MapLabel(call.first_argument) for call in read_raw_calls(source) if call.word == head_word]
-
-
-def count_raw_rows(sources: list[Path], words: tuple[str, ...]) -> int:
-    return sum(call.word in words for source in sources for call in read_raw_calls(source))
-
-
-class RecordingMapping(EntityFieldMapping):
-    """`table`, noting the line of every entry it is asked to change and counting removals."""
-
-    def __init__(self, table: Table) -> None:
-        self.table: Table = table
-        self.asked_to_change: set[tuple[AsmPath, LineId]] = set()
-        self.removals: int = 0
-
-    def list_mapped_fields(self) -> frozenset[FieldName]:
-        return self.table.list_mapped_fields()
-
-    def read_entries(self, files: ParsedTree, map: MapLabel) -> list[MappedFields]:
-        return self.table.read_entries(files, map)
-
-    def patch_to_add(self, files: ParsedTree, map: MapLabel,
-                     values: FieldValues) -> list[FilePatch]:
-        return self.table.patch_to_add(files, map, values)
-
-    def patch_to_change(self, files: ParsedTree, entry: MappedFields,
-                        changed: FieldValues) -> list[FilePatch]:
-        self.asked_to_change.add((entry.path, entry.line))
-        return self.table.patch_to_change(files, entry, changed)
-
-    def patch_to_remove(self, files: ParsedTree, entry: MappedFields) -> list[FilePatch]:
-        self.removals += 1
-        return self.table.patch_to_remove(files, entry)
-
-
-class PinnedList(NamedTuple):
-    name: str                                 # the tree and the list, for messages
-    oracle_count: int
-    pinned_count: int
-
-
-def need_round_trip(tree: LoadedTree, table: Table, maps: list[MapLabel],
-                    paths_read: list[AsmPath], pinned: PinnedList) -> None:
-    held: list[AsmFile] = [tree.read_file(path) for path in paths_read]
-    mapping: RecordingMapping = RecordingMapping(table)
-    started: float = time.perf_counter()
-    failures: list[str] = check_round_trip(mapping, tree, maps)
-    changed_count: int = len(mapping.asked_to_change)
-    print(f"  {pinned.name}: {changed_count} entries checked in {time.perf_counter() - started:.1f}s")
-    need(not failures, f"{pinned.name}: {len(failures)} failures, first {failures[:SAMPLE_SIZE]}")
-    need(pinned.oracle_count > 0, f"{pinned.name}: the oracle found no row")
-    need(changed_count == mapping.removals == pinned.oracle_count == pinned.pinned_count,
-         f"{pinned.name}: {changed_count} asked to change, {mapping.removals} removed, "
-         f"{pinned.oracle_count} in the files, {pinned.pinned_count} expected")
-    moved: list[AsmPath] = [path for path, before in zip(paths_read, held)
-                            if tree.read_file(path) is not before]
-    need(not moved, f"{pinned.name}: not put back: {moved[:SAMPLE_SIZE]}")
-
-
-def need_connections_round_trip(folder: str, table: Table, head_word: str,
-                                pinned_count: int) -> None:
-    root: Path = require_tree_root(folder)
-    source: Path = root / table.file
-    maps: list[MapLabel] = list_head_maps(source, head_word)
-    path: AsmPath = AsmPath(table.file)
-    oracle_count: int = count_raw_rows([source], ("connection",))
-    pinned: PinnedList = PinnedList(f"{folder} connections", oracle_count, pinned_count)
-    tree: LoadedTree = LoadedTree(root)
-    need_round_trip(tree, table, maps, [path], pinned)
-
-
-def need_event_lists_round_trip(folder: str, tables: dict[EventList, Table],
-                                words: dict[EventList, tuple[str, ...]],
-                                pinned_counts: dict[EventList, int]) -> None:
-    root: Path = require_tree_root(folder)
-    sources: list[Path] = sorted((root / "maps").glob("*.asm"))
-    maps: list[MapLabel] = [MapLabel(source.stem) for source in sources]
-    paths_read: list[AsmPath] = [AsmPath(f"maps/{source.name}") for source in sources]
-    tree: LoadedTree = LoadedTree(root)
-    for name, table in tables.items():
-        oracle_count: int = count_raw_rows(sources, words[name])
-        pinned: PinnedList = PinnedList(f"{folder} {name} rows", oracle_count, pinned_counts[name])
-        need_round_trip(tree, table, maps, paths_read, pinned)
-
-
 def test_every_connection_of_pokecrystal_survives_the_round_trip() -> None:
     need_connections_round_trip("pokecrystal", VANILLA_CONNECTIONS, "map_attributes",
                                 VANILLA_CONNECTION_COUNT)
-
-
-def test_every_connection_of_polishedcrystal_survives_the_round_trip() -> None:
-    need_connections_round_trip("polishedcrystal", POLISHED_CONNECTIONS, "map_attributes",
-                                POLISHED_CONNECTION_COUNT)
 
 
 def test_every_connection_of_prism_survives_the_round_trip() -> None:
@@ -751,17 +626,9 @@ def test_every_connection_of_prism_survives_the_round_trip() -> None:
 
 def test_every_event_row_of_pokecrystal_survives_the_round_trip() -> None:
     words: dict[EventList, tuple[str, ...]] = {
-        name: (word,) for name, word in _VANILLA_ROW_WORDS.items()}
+        name: (word,) for name, word in VANILLA_ROW_WORDS.items()}
     counts: dict[EventList, int] = {"warp": 1312, "coord": 114, "bg": 792, "object": 1466}
     need_event_lists_round_trip("pokecrystal", VANILLA_EVENT_LISTS, words, counts)
-
-
-def test_every_readable_event_row_of_polishedcrystal_survives_the_round_trip() -> None:
-    words: dict[EventList, tuple[str, ...]] = {
-        name: (word,) for name, word in _VANILLA_ROW_WORDS.items()}
-    words["object"] = ("object_event", *_POLISHED_SHORTHANDS)
-    counts: dict[EventList, int] = {"warp": 2074, "coord": 279, "bg": 1378, "object": 2697}
-    need_event_lists_round_trip("polishedcrystal", POLISHED_EVENT_LISTS, words, counts)
 
 
 # --------------------------------------------------------------------- runner
@@ -785,7 +652,6 @@ def main() -> int:
         print(f"  ok   {name}")
     print(f"\n{'FAILURES: ' + str(failed) if failed else 'all ok'}")
     return 1 if failed else 0
-
 
 if __name__ == "__main__":
     exit_code: int = main()

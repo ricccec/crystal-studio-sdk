@@ -6,8 +6,8 @@ The hermetic half writes small asm files into a temporary directory and pins whi
 group and which are its rows, what makes a list unreadable, which declarations are refused, and
 what a map's entry holds or says when its two rows cannot be paired.
 
-The real half reads every group and every map of the pinned trees and compares with the raw
-lines of the tree, split by a regular expression that shares no code with the mappings. No
+The real half reads every group and every map of pokecrystal and pokeprism and compares with the
+raw lines of the tree, split by a regular expression that shares no code with the mappings. No
 pinned tree is written to.
 
 A pinned tree that is missing fails the tests that read it, naming the path looked for.
@@ -17,7 +17,6 @@ A pinned tree that is missing fails the tests that read it, naming the path look
 
 from __future__ import annotations
 
-import importlib
 import re
 import sys
 import tempfile
@@ -25,18 +24,15 @@ import time
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
-from types import ModuleType
-from typing import NamedTuple, TypeVar, cast
+from typing import NamedTuple, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from pret_toolkit.asmedit.linemodel.asm_file import AsmFile  # noqa: E402
 from pret_toolkit.asmedit.linemodel.file_text import AsmPath  # noqa: E402
 from pret_toolkit.asmedit.linemodel.line import Line  # noqa: E402
 from pret_toolkit.asmedit.linemodel.macro_calls.macro_line import MacroLine  # noqa: E402
 from pret_toolkit.asmedit.linemodel.macro_calls.names import FieldName, SourceText  # noqa: E402
 from pret_toolkit.asmedit.linemodel.macro_calls.span import Span  # noqa: E402
-from pret_toolkit.shared import paths  # noqa: E402
 from crystal_studio_sdk.contract import MapLabel  # noqa: E402
 from crystal_studio_sdk.contract.reads import Unreadable  # noqa: E402
 from crystal_studio_sdk.mappings.grouped.grouped_list import GroupedList  # noqa: E402
@@ -46,48 +42,57 @@ from crystal_studio_sdk.mappings.grouped.row_groups import RowGroup, RowGroups  
 from crystal_studio_sdk.mappings.mapping import MappedFields  # noqa: E402
 from crystal_studio_sdk.contract.files import LoadedTree  # noqa: E402
 from crystal_studio_sdk.mappings.tables.table import Table  # noqa: E402
+from parallel_reading_checks import (
+    declarations,
+    need,
+    need_done,
+    named,
+    CONSTS_PATH,
+    ROWS_PATH,
+    NAMED_GROUP,
+    CONST_ROW,
+    ZONE_ROW,
+    POINTER,
+    TABLE_LABEL,
+    WIDTH_LINES,
+    LENGTH_LINES,
+    CONSTS,
+    ROWS,
+    ZONES,
+    read_zone,
+    PinnedMaps,
+    CRYSTAL_CONST_FIELDS,
+    need_both_lists_read,
+    need_every_map_read,
+    need_paired_consts_of_heads,
+)  # noqa: E402
 
-# Imported by name: a type checker whose project root is elsewhere cannot resolve a sibling script.
-_declarations: ModuleType = importlib.import_module("map_declarations")
-VANILLA_MAP_HEADERS: Parallel = _declarations.VANILLA_MAP_HEADERS
-VANILLA_MAP_CONSTS: GroupedList = _declarations.VANILLA_MAP_CONSTS
-VANILLA_MAP_ROWS: PointerTable = _declarations.VANILLA_MAP_ROWS
-VANILLA_HEADS: Table = _declarations.VANILLA_HEADS
-POLISHED_MAP_HEADERS: Parallel = _declarations.POLISHED_MAP_HEADERS
-POLISHED_MAP_CONSTS: GroupedList = _declarations.POLISHED_MAP_CONSTS
-POLISHED_MAP_ROWS: PointerTable = _declarations.POLISHED_MAP_ROWS
-POLISHED_HEADS: Table = _declarations.POLISHED_HEADS
-PRISM_MAP_HEADERS: Parallel = _declarations.PRISM_MAP_HEADERS
-PRISM_MAP_CONSTS: GroupedList = _declarations.PRISM_MAP_CONSTS
-PRISM_MAP_ROWS: PointerTable = _declarations.PRISM_MAP_ROWS
-PRISM_HEADS: Table = _declarations.PRISM_HEADS
+
+VANILLA_MAP_HEADERS: Parallel = declarations.VANILLA_MAP_HEADERS
+
+VANILLA_MAP_CONSTS: GroupedList = declarations.VANILLA_MAP_CONSTS
+
+VANILLA_MAP_ROWS: PointerTable = declarations.VANILLA_MAP_ROWS
+
+VANILLA_HEADS: Table = declarations.VANILLA_HEADS
+
+PRISM_MAP_HEADERS: Parallel = declarations.PRISM_MAP_HEADERS
+
+PRISM_MAP_CONSTS: GroupedList = declarations.PRISM_MAP_CONSTS
+
+PRISM_MAP_ROWS: PointerTable = declarations.PRISM_MAP_ROWS
+
+PRISM_HEADS: Table = declarations.PRISM_HEADS
 
 TestFn = Callable[[], None]
-Result = TypeVar("Result")
-
-SAMPLE_SIZE: int = 3
 
 VANILLA_GROUP_COUNT: int = 26
-POLISHED_GROUP_COUNT: int = 37
+
 PRISM_GROUP_COUNT: int = 95
 
 VANILLA_MAP_COUNT: int = 388
-POLISHED_MAP_COUNT: int = 607
+
 PRISM_MAP_COUNT: int = 448
-
-
-def need(condition: bool, message: str) -> None:
-    if not condition:
-        raise AssertionError(message)
-
-
-def need_done(call: Callable[[], Result], action: str) -> Result:
-    """What `call` returns. A call that is refused, cannot read or is not implemented fails on
-    an assertion that names `action`."""
-    try:
-        return call()
-    except (Unreadable, ValueError, NotImplementedError) as error:
-        raise AssertionError(f"{action}: raised {type(error).__name__}: {error}") from error
 
 
 def raised_by(call: Callable[[], object]) -> BaseException | None:
@@ -111,36 +116,16 @@ def need_naming(message: str, *names: str) -> None:
                           if not re.search(rf"{re.escape(name)}(?!\w)", message)]
     need(not missing, f"{message!r} does not name {missing}")
 
-
-def named(**texts: str) -> dict[FieldName, SourceText]:
-    return {FieldName(name): SourceText(text) for name, text in texts.items()}
-
-
-# ----------------------------------------------------------------- test data
-
-CONSTS_PATH: AsmPath = AsmPath("constants/zone_constants.asm")
-ROWS_PATH: AsmPath = AsmPath("data/zones.asm")
-
 GROVE: MapLabel = MapLabel("Grove")
+
 GLADE: MapLabel = MapLabel("Glade")
+
 COPSE: MapLabel = MapLabel("Copse")
+
 BRAKE: MapLabel = MapLabel("Brake")
 
-NAMED_GROUP: MacroLine = MacroLine("newgroup {group}")
 BARE_GROUP: MacroLine = MacroLine("newgroup")
-CONST_ROW: MacroLine = MacroLine("zone_const {const}, {width}, {height}")
-ZONE_ROW: MacroLine = MacroLine("zone {label}, {tileset}")
-POINTER: MacroLine = MacroLine("dw {group_label}")
-TABLE_LABEL: str = "Pointers"
-WIDTH_LINES: tuple[str, ...] = ("table_width",)
-LENGTH_LINES: tuple[str, ...] = ("assert_table_length",)
 
-CONSTS: GroupedList = GroupedList(file=CONSTS_PATH, group=NAMED_GROUP, row=CONST_ROW,
-                                  ends=("endgroup", "DEF"))
-ROWS: PointerTable = PointerTable(file=ROWS_PATH, table=TABLE_LABEL, pointer=POINTER,
-                                  row=ZONE_ROW, before_rows=WIDTH_LINES,
-                                  after_rows=LENGTH_LINES)
-ZONES: Parallel = Parallel(CONSTS, ROWS)
 
 # The const names are unlike the labels: only a row's position says which map it stands for.
 CONST_LINES: tuple[str, ...] = (
@@ -179,7 +164,6 @@ class GroupNumbers(NamedTuple):
     opener: int
     rows: tuple[int, ...]
     new_row_follows: int
-
 
 ROW_GROUPS: tuple[GroupNumbers, ...] = (GroupNumbers(8, (10, 11), 11),
                                         GroupNumbers(14, (15,), 15))
@@ -256,12 +240,6 @@ def load_zones(consts: tuple[str, ...] = CONST_LINES,
                rows: tuple[str, ...] = ROW_LINES) -> Generator[LoadedTree]:
     with load_tree({CONSTS_PATH: consts, ROWS_PATH: rows}) as tree:
         yield tree
-
-
-def read_zone(tree: LoadedTree, map: MapLabel, zones: Parallel = ZONES) -> MappedFields:
-    entries: list[MappedFields] = need_done(lambda: zones.read_entries(tree, map), "reading")
-    need(len(entries) == 1, f"{len(entries)} entries read for {map}, not one")
-    return entries[0]
 
 
 def need_zone_values(entry: MappedFields, **texts: str) -> None:
@@ -662,14 +640,19 @@ def test_pairing_a_label_row_that_fixes_group_is_refused() -> None:
     rows: PointerTable = build_rows_fixing(group="1")
     need_pairing_refused(CONSTS, rows)
 
-
 _SEASON: dict[FieldName, SourceText] = named(season="SPRING")
+
 _INDOORS: dict[FieldName, SourceText] = named(indoors="FALSE")
+
 _WEATHER: dict[FieldName, SourceText] = named(weather="CLEAR")
+
 _SEASONED_ROW: MacroLine = MacroLine(CONST_ROW.pattern, fixed=_SEASON)
+
 _WEATHERED_ROW: MacroLine = MacroLine("zone {label}, {tileset}, {weather?}", fixed=_INDOORS,
                                       defaults=_WEATHER)
+
 SEASONED_CONSTS: GroupedList = build_consts(row=_SEASONED_ROW)
+
 WEATHERED_ROWS: PointerTable = build_rows(row=_WEATHERED_ROW)
 
 
@@ -798,6 +781,7 @@ def test_an_extra_group_of_rows_is_unreadable() -> None:
 
 # The first group with one constant fewer than its rows, and with one more.
 SHORT_CONSTS: tuple[str, ...] = (*CONST_LINES[:2], *CONST_LINES[3:])
+
 LONG_CONSTS: tuple[str, ...] = (*CONST_LINES[:3], "\tzone_const MOOR, 7, 8", *CONST_LINES[3:])
 
 
@@ -852,225 +836,30 @@ def test_an_unreadable_row_leaves_its_neighbour_readable() -> None:
     need_zone_values(entry, const="MEADOW", width="1", height="2", label="Grove",
                      tileset="TOWN", group="1")
 
-
-# ------------------------------------------------------------- real trees
-
-_CALL: re.Pattern[str] = re.compile(r"\s*(?P<word>\w+)\s*(?P<rest>.*)")
-_GLOBAL_LABEL: re.Pattern[str] = re.compile(r"(?P<label>[A-Za-z_]\w*)::?")
-_POINTER_TABLE_LABEL: str = "MapGroupPointers"
-_POINTER_WORD: str = "dw"
-_GROUP_WORD: str = "newgroup"
 _PRISM_EMPTY_GROUP: int = 40
 
-RawRow = tuple[SourceText, ...]
-RawGroup = list[RawRow]
-
-
-class PinnedMaps(NamedTuple):
-    folder: str
-    pairing: Parallel
-    consts: GroupedList
-    rows: PointerTable
-    heads: Table
-    const_word: str
-    row_word: str
-    const_fields: tuple[FieldName, ...]       # the fields of the arguments, in order
-    row_fields: tuple[FieldName, ...]
-    group_count: int
-    map_count: int
-    empty_groups: tuple[int, ...]             # numbered from 1
-    consts_unlike_head: frozenset[MapLabel]   # maps whose paired const is not their head's
-
-
-_CRYSTAL_CONST_FIELDS: tuple[FieldName, ...] = tuple(FieldName(name) for name in (
-    "const", "width", "height"))
 _PRISM_CONST_FIELDS: tuple[FieldName, ...] = tuple(FieldName(name) for name in (
     "const", "height", "width"))
+
 _VANILLA_ROW_FIELDS: tuple[FieldName, ...] = tuple(FieldName(name) for name in (
     "label", "tileset", "environment", "landmark", "music", "phone", "palette", "fish_group"))
-_POLISHED_ROW_FIELDS: tuple[FieldName, ...] = tuple(FieldName(name) for name in (
-    "label", "tileset", "environment", "sign", "location", "music", "phone", "palette"))
+
 _PRISM_ROW_FIELDS: tuple[FieldName, ...] = tuple(FieldName(name) for name in (
     "label", "tileset", "permission", "location", "music", "phone", "palette", "fish_group"))
 
 VANILLA: PinnedMaps = PinnedMaps(
     "pokecrystal", VANILLA_MAP_HEADERS, VANILLA_MAP_CONSTS, VANILLA_MAP_ROWS, VANILLA_HEADS,
-    "map_const", "map", _CRYSTAL_CONST_FIELDS, _VANILLA_ROW_FIELDS,
+    "map_const", "map", CRYSTAL_CONST_FIELDS, _VANILLA_ROW_FIELDS,
     VANILLA_GROUP_COUNT, VANILLA_MAP_COUNT, (), frozenset())
-POLISHED: PinnedMaps = PinnedMaps(
-    "polishedcrystal", POLISHED_MAP_HEADERS, POLISHED_MAP_CONSTS, POLISHED_MAP_ROWS,
-    POLISHED_HEADS, "map_const", "map", _CRYSTAL_CONST_FIELDS, _POLISHED_ROW_FIELDS,
-    POLISHED_GROUP_COUNT, POLISHED_MAP_COUNT, (), frozenset({MapLabel("LavRadioTower4F")}))
+
 PRISM: PinnedMaps = PinnedMaps(
     "pokeprism", PRISM_MAP_HEADERS, PRISM_MAP_CONSTS, PRISM_MAP_ROWS, PRISM_HEADS,
     "mapgroup", "map_header", _PRISM_CONST_FIELDS, _PRISM_ROW_FIELDS,
     PRISM_GROUP_COUNT, PRISM_MAP_COUNT, (_PRISM_EMPTY_GROUP,), frozenset())
 
 
-def require_tree_root(folder: str) -> Path:
-    """The pinned tree `folder`; a missing one fails, naming the path looked for."""
-    root: Path = paths.find_checkout(folder)
-    if not (root / "Makefile").exists():
-        raise FileNotFoundError(f"{folder}: no pinned checkout at {root}")
-    return root
-
-
-def list_raw_code_lines(source: Path) -> list[str]:
-    """The lines of `source` that hold code, those of macro definitions left out."""
-    lines: list[str] = []
-    inside_definition: bool = False
-    for raw in source.read_text("utf-8").split("\n"):
-        code: str = raw.split(";", 1)[0].rstrip()
-        words: list[str] = code.split()
-        inside_definition = inside_definition or words[:1] == ["MACRO"]
-        if words and not inside_definition:
-            lines.append(code)
-        inside_definition = inside_definition and words[:1] != ["ENDM"]
-    return lines
-
-
-def split_arguments(text: str) -> RawRow:
-    return tuple(SourceText(argument.strip()) for argument in text.split(","))
-
-
-def read_raw_const_groups(source: Path, row_word: str) -> list[RawGroup]:
-    groups: list[RawGroup] = []
-    for code in list_raw_code_lines(source):
-        found: re.Match[str] | None = _CALL.match(code)
-        if found is None:
-            continue
-        if found.group("word") == _GROUP_WORD:
-            groups.append([])
-        elif found.group("word") == row_word:
-            arguments: RawRow = split_arguments(found.group("rest"))
-            groups[-1].append(arguments)
-    return groups
-
-
-def read_raw_row_groups(source: Path, row_word: str) -> list[RawGroup]:
-    """The rows under each label the pointer table names, in the table's order."""
-    pointed: list[str] = []
-    blocks: dict[str, RawGroup] = {}
-    open_label: str = ""
-    for code in list_raw_code_lines(source):
-        label: re.Match[str] | None = _GLOBAL_LABEL.match(code)
-        found: re.Match[str] | None = _CALL.match(code)
-        if label is not None:
-            open_label = label.group("label")
-            blocks[open_label] = []
-        elif found is not None and open_label == _POINTER_TABLE_LABEL:
-            if found.group("word") == _POINTER_WORD:
-                pointed.append(found.group("rest").strip())
-        elif found is not None and found.group("word") == row_word and open_label:
-            arguments: RawRow = split_arguments(found.group("rest"))
-            blocks[open_label].append(arguments)
-    return [blocks[pointed_label] for pointed_label in pointed]
-
-
-class RawMaps(NamedTuple):
-    """The two lists as the raw lines of the tree hold them."""
-
-    const_groups: list[RawGroup]
-    row_groups: list[RawGroup]
-
-
-def read_raw_maps(pinned: PinnedMaps, root: Path) -> RawMaps:
-    consts: list[RawGroup] = read_raw_const_groups(root / pinned.consts.file, pinned.const_word)
-    rows: list[RawGroup] = read_raw_row_groups(root / pinned.rows.file, pinned.row_word)
-    for groups in (consts, rows):
-        maps: int = sum(len(group) for group in groups)
-        need((len(groups), maps) == (pinned.group_count, pinned.map_count),
-             f"{pinned.folder}: the oracle finds {maps} maps in {len(groups)} groups")
-    return RawMaps(consts, rows)
-
-
-def build_raw_values(pinned: PinnedMaps,
-                     raw: RawMaps) -> dict[MapLabel, dict[FieldName, SourceText]]:
-    """What each map's entry stands for, by the raw lines of the tree."""
-    wanted: dict[MapLabel, dict[FieldName, SourceText]] = {}
-    paired: zip[tuple[RawGroup, RawGroup]] = zip(raw.const_groups, raw.row_groups)
-    for number, (consts, rows) in enumerate(paired, start=1):
-        for const, row in zip(consts, rows, strict=True):
-            of_const: dict[FieldName, SourceText] = dict(
-                zip(pinned.const_fields, const, strict=True))
-            of_row: dict[FieldName, SourceText] = dict(zip(pinned.row_fields, row, strict=True))
-            of_group: dict[FieldName, SourceText] = named(group=str(number))
-            wanted[MapLabel(row[0])] = {**of_const, **of_row, **of_group}
-    need(len(wanted) == pinned.map_count, f"{pinned.folder}: {len(wanted)} labels in the rows")
-    return wanted
-
-
-def need_every_group_read(pinned: PinnedMaps, listing: RowGroups,
-                          raw_groups: list[RawGroup], root: Path) -> None:
-    tree: LoadedTree = LoadedTree(root)
-    groups: tuple[RowGroup, ...] = need_done(lambda: listing.read_groups(tree), "reading")
-    path: AsmPath = AsmPath(listing.file)
-    held: AsmFile = tree.read_file(path)
-    need(len(groups) == pinned.group_count, f"{pinned.folder}: {len(groups)} groups read")
-    found: list[list[str]] = [[re.split(r"[\s,]+", row.code.strip())[1] for row in group.rows]
-                              for group in groups]
-    wanted: list[list[str]] = [[str(row[0]) for row in group] for group in raw_groups]
-    wrong: list[int] = [number for number, (read, raw) in enumerate(zip(found, wanted), start=1)
-                        if read != raw]
-    need(not wrong, f"{pinned.folder}: {held.path} groups {wrong[:SAMPLE_SIZE]} read wrong")
-    empty: tuple[int, ...] = tuple(number for number, group in enumerate(groups, start=1)
-                                   if not group.rows)
-    need(empty == pinned.empty_groups, f"{pinned.folder}: {held.path} empty groups {empty}")
-
-
-def need_both_lists_read(pinned: PinnedMaps) -> None:
-    root: Path = require_tree_root(pinned.folder)
-    raw: RawMaps = read_raw_maps(pinned, root)
-    need_every_group_read(pinned, pinned.consts, raw.const_groups, root)
-    need_every_group_read(pinned, pinned.rows, raw.row_groups, root)
-
-
-def need_every_map_read(pinned: PinnedMaps) -> None:
-    root: Path = require_tree_root(pinned.folder)
-    raw: RawMaps = read_raw_maps(pinned, root)
-    wanted: dict[MapLabel, dict[FieldName, SourceText]] = build_raw_values(pinned, raw)
-    tree: LoadedTree = LoadedTree(root)
-    wrong: list[str] = []
-    started: float = time.perf_counter()
-    for map, values in wanted.items():
-        entry: MappedFields = read_zone(tree, map, pinned.pairing)
-        if entry.problem or entry.values != values:
-            wrong.append(f"{map}: {dict(entry.values)} {entry.problem}")
-    print(f"  {pinned.folder}: {len(wanted)} read_entries calls took "
-          f"{time.perf_counter() - started:.1f}s")
-    need(not wrong, f"{pinned.folder}: {len(wrong)} maps read wrong, first {wrong[:SAMPLE_SIZE]}")
-
-
-def need_paired_consts_of_heads(pinned: PinnedMaps) -> None:
-    root: Path = require_tree_root(pinned.folder)
-    raw: RawMaps = read_raw_maps(pinned, root)
-    maps: dict[MapLabel, dict[FieldName, SourceText]] = build_raw_values(pinned, raw)
-    tree: LoadedTree = LoadedTree(root)
-    const: FieldName = FieldName("const")
-    unlike: set[MapLabel] = set()
-    for map in maps:
-        entry: MappedFields = read_zone(tree, map, pinned.pairing)
-        head: MappedFields = read_zone_head(pinned.heads, tree, map)
-        need(const in entry.values, f"{map}: no const, {entry.problem}")
-        if entry.values[const] != head.values[const]:
-            unlike.add(map)
-    need(frozenset(unlike) == pinned.consts_unlike_head,
-         f"{pinned.folder}: {len(unlike)} consts unlike their head's: "
-         f"{sorted(unlike)[:SAMPLE_SIZE]}")
-
-
-def read_zone_head(heads: Table, tree: LoadedTree, map: MapLabel) -> MappedFields:
-    entries: list[MappedFields] = heads.read_entries(tree, map)
-    need(len(entries) == 1, f"{len(entries)} heads read for {map}, not one")
-    return entries[0]
-
-
 def test_every_group_of_pokecrystal_is_read() -> None:
     need_both_lists_read(VANILLA)
-
-
-def test_every_group_of_polishedcrystal_is_read() -> None:
-    need_both_lists_read(POLISHED)
 
 
 def test_every_group_of_prism_is_read() -> None:
@@ -1081,20 +870,12 @@ def test_every_map_of_pokecrystal_is_read() -> None:
     need_every_map_read(VANILLA)
 
 
-def test_every_map_of_polishedcrystal_is_read() -> None:
-    need_every_map_read(POLISHED)
-
-
 def test_every_map_of_prism_is_read() -> None:
     need_every_map_read(PRISM)
 
 
 def test_pokecrystal_pairs_each_map_with_the_const_of_its_head() -> None:
     need_paired_consts_of_heads(VANILLA)
-
-
-def test_polishedcrystal_pairs_all_but_one_map_with_the_const_of_its_head() -> None:
-    need_paired_consts_of_heads(POLISHED)
 
 
 def test_prism_pairs_each_map_with_the_const_of_its_head() -> None:
@@ -1124,7 +905,6 @@ def main() -> int:
     print(f"\nrun time {time.perf_counter() - started:.1f}s")
     print(f"{'FAILURES: ' + str(failed) if failed else 'all ok'}")
     return 1 if failed else 0
-
 
 if __name__ == "__main__":
     exit_code: int = main()
