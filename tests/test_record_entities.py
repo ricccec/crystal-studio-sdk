@@ -6,11 +6,7 @@ so every rule is asked of one record that shows it. An entity's values are read 
 of its schema's fields, and the expected strings are the ones the studio's tables show, with
 an empty string where a table shows a dash for a missing value.
 
-Each test marked `expected_failure` must fail on its own assertion (a name that is not built
-yet is asserted, not imported), and a test that passes while still marked fails the file.
-
     PYTHONDONTWRITEBYTECODE=1 python tests/test_record_entities.py
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_record_entities.py --runxfail
 """
 
 from __future__ import annotations
@@ -46,8 +42,6 @@ LabelledValues = dict[str, str]
 MonsByTime = dict[str, list[WildMon]]
 #: A map's encounters as a record reader answers them, by table.
 WildTables = dict[str, MonsByTime]
-
-_EXPECTED_FAILURES: dict[str, str] = {}
 
 MAP_LABEL: MapLabel = MapLabel("TownA")
 MAP_CONST: MapConst = MapConst("TOWN_A")
@@ -91,13 +85,6 @@ OPTIONAL: dict[str, set[str]] = {
 
 READ_ONLY = {"roof", "wild_slot"}
 POSITIONED = ("npc", "trainer", "prop", "warp", "sign", "trigger")
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
 
 
 def need(condition: bool, message: str) -> None:
@@ -431,7 +418,6 @@ def test_lists_that_cannot_be_read_are_refused_and_the_rest_still_answers() -> N
         need_equal(len(list_entities(reader, kind)), 1, f"the number of {kind} entities")
 
 
-@expected_failure("each block of dialogue is read as an entity of its own")
 def test_each_block_of_dialogue_is_a_text_entity_and_text_is_not_listed() -> None:
     blocks: list[TextRef] = [
         TextRef(label=".Talk", owner="TownScript", lineno=10, prose="Hi", box="speech"),
@@ -455,7 +441,6 @@ def test_each_block_of_dialogue_is_a_text_entity_and_text_is_not_listed() -> Non
     ], "the text entities")
 
 
-@expected_failure("a map cannot be deleted, and what stands on one or joins it can")
 def test_every_kind_but_the_map_s_own_can_be_deleted() -> None:
     records: Records = Records()
     reader: Reads = build_reader(records)
@@ -626,40 +611,29 @@ def test_there_is_no_reader_of_entities_beside_reads() -> None:
 # --------------------------------------------------------------------------- runner
 
 def collect_tests() -> list[tuple[str, TestFn]]:
-    """Every module-level `test_*` function in definition order, marked or not."""
+    """Every module-level `test_*` function in definition order."""
     return [(name, cast(TestFn, fn)) for name, fn in list(globals().items())
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
+def main() -> int:
     unexpected: int = 0
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
         except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
+            print(f"  FAIL {name}: {exc}")
+            unexpected += 1
             continue
         except Exception as exc:
             print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
             unexpected += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\n{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
     return 1 if unexpected else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     raise SystemExit(exit_code)

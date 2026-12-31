@@ -8,7 +8,9 @@ for the reason the message carries.
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
+
+from .ref import Ref
 
 
 @runtime_checkable
@@ -19,21 +21,21 @@ class Writes(Protocol):
     """
 
     def adders(self, kind: str) -> tuple:
-        """The Action subclasses behind a tab's "Add new…" row. `()` where this
+        """The action classes behind a tab's "Add new…" row. `()` where this
         tree has no writer for that kind yet — which is how a half-built adapter
         shows up as a missing row instead of a traceback."""
 
-    def form(self, name: str):
-        """The Action behind a named top-level form ("newmap", "resize",
+    def form(self, name: str) -> Any:
+        """The action class behind a named top-level form ("newmap", "resize",
         "reword"), or None where this tree has none."""
 
     def editor(self, label: str, const: str, ref,
                said: list) -> tuple[type, dict[str, str], dict[str, str]]:
-        """What Enter opens on an existing row: the Action, the values to
+        """What Enter opens on an existing row: the action class, the values to
         prefill it with, and the text boxes it owns."""
 
-    def deletion(self, label: str, const: str, ref):
-        """The Action `d` would run on this row."""
+    def deletion(self, label: str, const: str, ref: Ref) -> Any:
+        """The action `d` would run on this row."""
 
     def choices(self, kind: str, map_consts: tuple[str, ...],
                 values: dict[str, str] | None = None) -> list[str]:
@@ -49,6 +51,18 @@ class Writes(Protocol):
 
     def warm(self) -> None:
         """Build the constants caches, off the UI thread."""
+
+    def forget(self) -> None:
+        """Drop them, because something was written."""
+
+
+@runtime_checkable
+class KeepsCaches(Protocol):
+    """For an adapter that keeps what it has read. Optional, and asked with
+    `isinstance`."""
+
+    def warm(self) -> None:
+        """Build the caches, off the UI thread."""
 
     def forget(self) -> None:
         """Drop them, because something was written."""

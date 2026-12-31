@@ -48,7 +48,7 @@ _MAP: EntitySchema = EntitySchema(EntityKind.MAP, (
     _build_fixed_field("phone", "Phone service"),
     _build_fixed_field("border_block", "Border block"),
     *SECTION_FIELDS.values(),
-), has_position=False)
+), has_position=False, deletable=False)
 
 _NPC: EntitySchema = EntitySchema(EntityKind.NPC, (
     _NUMBER, _Y, _X, _SPRITE,

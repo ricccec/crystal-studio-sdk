@@ -211,8 +211,8 @@ def test_absence_is_the_default() -> None:
     check("...and does not measure", h.measures is False)
 
     protocols = (contract.Reads, contract.Writes, contract.Lints,
-                 contract.Plays, contract.Measures, contract.Sketches)
-    check("six capability protocols, no more and no fewer", len(protocols) == 6)
+                 contract.Plays, contract.Measures, contract.Sketches, contract.KeepsCaches)
+    check("seven capability protocols, no more and no fewer", len(protocols) == 7)
     check("every one is runtime_checkable — the mount asks with isinstance",
           all(hasattr(p, "_is_runtime_protocol") for p in protocols),
           str([p.__name__ for p in protocols if not hasattr(p, "_is_runtime_protocol")]))

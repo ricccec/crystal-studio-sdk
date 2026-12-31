@@ -6,11 +6,7 @@ changed once built. The reader protocol is checked for the signatures of its que
 about maps, entities and blocks. The names of these types and of the reader are checked at
 `crystal_studio_sdk.contract` and at the SDK's top.
 
-Each test marked `expected_failure` must fail on its own assertion (a name that is not built
-yet is asserted, not imported), and a test that passes while still marked fails the file.
-
     PYTHONDONTWRITEBYTECODE=1 python tests/test_entity_types.py
-    PYTHONDONTWRITEBYTECODE=1 python tests/test_entity_types.py --runxfail
 """
 
 from __future__ import annotations
@@ -40,15 +36,6 @@ TestFn = Callable[[], None]
 FieldDefaults = list[tuple[str, object]]
 #: Each parameter's name and type in order, then `return`.
 Signature = list[tuple[str, object]]
-
-_EXPECTED_FAILURES: dict[str, str] = {}
-
-
-def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
-    def register(fn: TestFn) -> TestFn:
-        _EXPECTED_FAILURES[fn.__name__] = reason
-        return fn
-    return register
 
 
 def need(condition: bool, message: str) -> None:
@@ -149,7 +136,6 @@ def test_a_field_type_is_one_of_five_boxes() -> None:
                        "FIXED": "fixed"}, "the members of FieldType")
 
 
-@expected_failure("a field also holds its default, help, note and dialogue box")
 def test_a_field_is_required_and_bare_unless_it_says_otherwise() -> None:
     field_record: Any = fetch_contract_name("schema", "Field")
     field_type: Any = fetch_contract_name("schema", "FieldType")
@@ -165,7 +151,6 @@ def test_a_field_cannot_be_changed_after_it_is_built() -> None:
     need_frozen(field, "label", "Other")
 
 
-@expected_failure("a schema also says whether its entries can be deleted")
 def test_a_schema_says_its_kind_fields_position_and_what_may_be_done() -> None:
     schema: Any = fetch_contract_name("schema", "EntitySchema")
     field_record: Any = fetch_contract_name("schema", "Field")
@@ -243,7 +228,6 @@ EXPORTED: dict[str, str] = {
 }
 
 
-@expected_failure("the contract's Field is the schema's field")
 def test_entity_names_are_at_the_contract_and_the_sdk_top() -> None:
     for name, module in EXPORTED.items():
         defined: object = fetch_contract_name(module, name)
@@ -257,40 +241,29 @@ def test_entity_names_are_at_the_contract_and_the_sdk_top() -> None:
 # --------------------------------------------------------------------------- runner
 
 def collect_tests() -> list[tuple[str, TestFn]]:
-    """Every module-level `test_*` function in definition order, marked or not."""
+    """Every module-level `test_*` function in definition order."""
     return [(name, cast(TestFn, fn)) for name, fn in list(globals().items())
             if name.startswith("test_") and callable(fn)]
 
 
-def main(argv: list[str]) -> int:
-    run_markers_ignored: bool = "--runxfail" in argv
+def main() -> int:
     unexpected: int = 0
     for name, fn in collect_tests():
-        reason: str | None = _EXPECTED_FAILURES.get(name)
-        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
         except AssertionError as exc:
-            if marked:
-                print(f"  ok   {name} (expected failure: {reason})")
-            else:
-                print(f"  FAIL {name}: {exc}")
-                unexpected += 1
+            print(f"  FAIL {name}: {exc}")
+            unexpected += 1
             continue
         except Exception as exc:
             print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
             unexpected += 1
             continue
-        if marked:
-            print(f"  FAIL {name}: passes while marked as an expected failure; "
-                  "remove its expected_failure decorator")
-            unexpected += 1
-        else:
-            print(f"  ok   {name}")
+        print(f"  ok   {name}")
     print(f"\n{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
     return 1 if unexpected else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main(sys.argv[1:])
+    exit_code: int = main()
     raise SystemExit(exit_code)

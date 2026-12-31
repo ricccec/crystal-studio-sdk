@@ -1,5 +1,179 @@
-"""The staged change and the form field of a class-built form, under record names."""
+"""A staged change declared as a class, and the form field it declares.
 
-from ..contract import Action as RecordAction, Field as RecordField
+Each class declares its fields, so a form and its autocomplete are built from
+the declaration alone. Here is the base and nothing but the base; every change
+to a particular tree lives in that tree's adapter.
+"""
 
-__all__ = ["RecordAction", "RecordField"]
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from ..contract.action import ActionError, Result
+from ..contract.ref import Ref
+from .sketchable import Sketchable
+
+
+@dataclass(frozen=True)
+class RecordField:
+    name: str
+    label: str
+    #: text | int | lines | fixed. `fixed` is decided by context rather than
+    #: typed — you picked the text block you wanted to reword by picking it, and
+    #: a box you could edit would let you point new words at a different block.
+    kind: str = "text"
+    default: str = ""
+    choices: str = ""
+    #: The answers, written down here rather than named for someone to go and
+    #: find. For the one kind of field whose answers are not in the repo at all: an
+    #: object's kind is a closed list this studio made up — six things it knows how
+    #: to place — and there is nothing in pokeprism to enumerate. A field with these
+    #: gets the same combo a `choices` field gets, and the form still doesn't know
+    #: what any of the words mean.
+    options: tuple[str, ...] = ()
+    help: str = ""
+    #: For `lines`: which box this text is drawn in, so the preview measures it
+    #: against the right width. A sign is a different shape from a speech bubble
+    #: and the same sentence fits one and not the other.
+    box: str = "speech"
+    #: This field decides which *other* fields the form has — an object's kind. The
+    #: form re-asks :meth:`RecordAction.fields_for` when it changes. Nothing here
+    #: says what it reveals; that is the action's business.
+    reveals: bool = False
+    #: Field names whose value changes what this one may *offer*. A party belongs
+    #: to a class, so the parties on offer change when the class does. The form
+    #: refetches the choices; it still doesn't know what a party is.
+    depends: tuple[str, ...] = ()
+
+
+class RecordAction(Sketchable):
+    """One staged change. Subclasses declare FIELDS and implement `run`."""
+
+    name = "action"
+    title = "Action"
+    FIELDS: tuple[RecordField, ...] = ()
+    #: Whether this action can draw a picture of itself while you fill it in —
+    #: see :meth:`sketch`. Declared rather than discovered, so the form can put
+    #: the panel on screen before the fields have anything in them.
+    sketches = False
+
+    #: The thing this action changes, when it changes something already there.
+    #: None for everything that adds.
+    #:
+    #: **Not a form field**, and that is the point: you did not type which warp you
+    #: meant, you *pointed* at it, and a box you could edit would let a careless
+    #: keystroke aim your changes at a different one. It is carried across the
+    #: form untouched, for the same reason a `fixed` field exists at all.
+    target: Ref | None = None
+
+    def __init__(self, **values: str) -> None:
+        self.values = values
+
+    def __str__(self) -> str:
+        return self.describe()
+
+    def run(self, root: Path) -> Result:
+        raise NotImplementedError
+
+    # -- a form that changes shape -------------------------------------------- #
+    @classmethod
+    def fields_for(cls, values: dict[str, str]) -> tuple[RecordField, ...]:
+        """The fields this action wants, *given what has been filled in so far*.
+
+        Static for almost everything, which is why the default just hands back
+        `FIELDS`. It is not static for an object: a hidden item has no sprite, an
+        item ball has a quantity and a TM ball must not, a fruit tree has neither
+        and has no event flag either. One form with every field on it would be a
+        form on which most of the fields are a mistake — and the engine reads those
+        slots differently per kind, so the mistake assembles.
+
+        The form re-asks this whenever a `reveals` field changes. It learns nothing
+        about objects by doing so: it learns that the shape moved.
+        """
+        return cls.FIELDS
+
+    @classmethod
+    def follows(cls, root: Path, changed: str, values: dict[str, str]) -> dict[str, str]:
+        """What other fields should say, now that `changed` has changed.
+
+        Picking a trainer class fills in the sprite and the palette that class
+        usually wears, *counted* from the tree rather than guessed, because the
+        sprite for a `SKIER` is `SPRITE_BUENA` and no rule was ever going to
+        produce that.
+
+        A suggestion is allowed to fill an empty box and never to overwrite an
+        answer you typed. Takes `root` because the answer is measured from the
+        repo, and this is the model layer, which is the side of the seam allowed
+        to read it.
+        """
+        return {}
+
+    def describe(self) -> str:
+        return self.title
+
+    def selects(self) -> str | None:
+        """The map to be looking at once this has landed, if it isn't this one.
+
+        Only adding a map answers this. Every other action changes the map that
+        is already on screen, and moving you somewhere else would be rude; adding
+        one that you then have to go and find would be worse.
+        """
+        return None
+
+    def sketch(self, root: Path) -> Any:
+        """The blocks this action would put on the grid, from a half-filled form.
+
+        Only adding a map has anything to draw: it is the one action whose
+        subject doesn't exist yet, so it is the one action you cannot check by
+        looking at the map. Everything else acts *on* a map already on screen.
+
+        Untyped on purpose. The value is meant for the *read* adapter of the
+        same hack that shipped the action, which turns it into a neutral
+        `Blocks` before it is drawn. So it is one adapter handing itself its own
+        record, and naming that record's type here would be importing an adapter.
+
+        Raises :class:`ActionError` for a form that isn't ready, which is not a
+        failure — it is what the panel says instead of a picture.
+        """
+        return None
+
+    # -- reading the form ---------------------------------------------------- #
+    def text(self, name: str) -> str:
+        return (self.values.get(name) or "").strip()
+
+    def integer(self, name: str, default: int | None = None) -> int:
+        """A number out of the form. `default` is what an *empty* box means, which
+        is not the same as what a missing one means: a form always sends every
+        field it showed, but an action built in code sends only what it cares
+        about, and a quantity nobody mentioned is one."""
+        raw = self.text(name)
+        if not raw and default is not None:
+            return default
+        try:
+            return int(raw, 0)
+        except ValueError:
+            raise ActionError(f"{name} must be a number, not {raw!r}") from None
+
+    def coords(self, y: str = "y", x: str = "x") -> tuple[int, int]:
+        return self.integer(y), self.integer(x)
+
+    def pages(self, name: str) -> list[list[str]]:
+        """A text area into dialogue pages: one line per line, a blank line
+        starts a new textbox. Empty is an error — every script here points at
+        text, and text that doesn't exist assembles into a jump to nowhere."""
+        raw = (self.values.get(name) or "").replace("\r\n", "\n")
+        pages: list[list[str]] = []
+        current: list[str] = []
+        for line in raw.split("\n"):
+            if line.strip():
+                current.append(line.strip())
+            elif current:
+                pages.append(current)
+                current = []
+        if current:
+            pages.append(current)
+        if not pages:
+            raise ActionError(f"{name} can't be empty — the script has to say something")
+        return pages

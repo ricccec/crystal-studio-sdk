@@ -69,7 +69,8 @@ Beside them, [`files`](src/crystal_studio_sdk/contract/files.py) is the session'
 | [`wild`](src/crystal_studio_sdk/contract/wild.py) | Encounters (`WildMon`) |
 | [`dialogue`](src/crystal_studio_sdk/contract/dialogue.py) | The map's text (`TextRef`), and how it measures in tiles (`TextPreview`, `Measured`) |
 | [`ref`](src/crystal_studio_sdk/contract/ref.py) | `Ref`, the opaque handle that names any one of the above |
-| [`action`](src/crystal_studio_sdk/contract/action.py), [`diagnostic`](src/crystal_studio_sdk/contract/diagnostic.py) | A staged change and the form fields it declares (`Action`, `Field`), and a lint finding (`Diagnostic`) |
+| [`intent`](src/crystal_studio_sdk/contract/intent.py), [`form`](src/crystal_studio_sdk/contract/form.py) | What someone means to do on a map (`AddEntity`, `EditEntity`, `DeleteEntity`, `ResizeMap`), and the form for it (`Form`, over the `Field`s of [`schema`](src/crystal_studio_sdk/contract/schema.py)) |
+| [`action`](src/crystal_studio_sdk/contract/action.py), [`diagnostic`](src/crystal_studio_sdk/contract/diagnostic.py) | A change and what computing it gives (`Action`, `Result`), and a lint finding (`Diagnostic`) |
 | [`files`](src/crystal_studio_sdk/contract/files.py) | The repo's files, each held as one version (`ParsedTree`, the protocol an adapter reads; `LoadedTree` and `ReadOnlyTree`; `TreePath`, `DataPath`, `SavedFile`) |
 
 > **Missing capabilities degrade to absence:** Each adapter declares what it can do in one [`Hack`](src/crystal_studio_sdk/contract/hack.py) record. A capability it leaves out is simply **absent** in Crystal Studio: it never crashes the IDE.

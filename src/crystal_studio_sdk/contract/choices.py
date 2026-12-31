@@ -37,7 +37,7 @@ FLAGS = "flags"
 TMHMS = "tmhms"
 TREES = "trees"
 #: The parties of a trainer class — the one kind whose answers depend on another
-#: field. See :meth:`Field.depends`.
+#: field.
 PARTIES = "parties"
 #: The map groups that exist. A bare number, and the only reason to offer a list of
 #: numbers is that nothing else on the form tells you how many there are.

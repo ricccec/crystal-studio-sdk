@@ -26,6 +26,13 @@ class Field:
     label: str
     type: FieldType
     required: bool = True
+    default: str = ""
+    #: A fixed line that goes with the box.
+    help: str = ""
+    #: A line under the box that can change as the form is filled in.
+    note: str = ""
+    #: For `LINES`: the dialogue box the text is measured against.
+    box: str = "speech"
 
 
 @dataclass(frozen=True)
@@ -36,3 +43,5 @@ class EntitySchema:
     has_position: bool
     #: False for a kind that can be read and not written.
     editable: bool = True
+    #: False for a kind whose entries are never removed.
+    deletable: bool = True

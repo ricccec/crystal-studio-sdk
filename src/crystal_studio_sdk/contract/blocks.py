@@ -46,7 +46,7 @@ class Sketch:
     the tree that defines the constant — so the form answers with the grid and
     the name it was given, and each family reader turns that into `Blocks` with
     its own swatches. Prism needs no such record: its action and its reader are
-    the same adapter, so it hands itself its own (see `Action.sketch`).
+    the same adapter, so it hands itself its own.
     """
     blocks: bytes
     height: int

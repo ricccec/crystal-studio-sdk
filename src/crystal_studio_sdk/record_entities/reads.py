@@ -8,12 +8,17 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from ..contract import (Attributes, Blocks, Entity, EntityKind, EntitySchema, Link,
-                        MapConst, MapLabel, MapTables, Reads, Roof)
+from ..contract import (Attributes, Blocks, Entity, EntityKind, EntitySchema,
+                        FieldName, Link, MapConst, MapLabel, MapTables, Reads, Ref,
+                        Roof, SourceText, TextRef)
 from .attributes import build_connection_entities, build_map_entity, build_roof_entities
 from .events import build_event_entities
 from .schemas import SCHEMAS
 from .wild import Encounters, build_wild_entities
+
+
+#: The `what` of the Ref that names a block of dialogue.
+TEXT_REF = "text"
 
 
 class _RecordReads(Protocol):
@@ -26,6 +31,7 @@ class _RecordReads(Protocol):
     def wild(self, const: str) -> Encounters: ...
     def roof(self, const: str) -> Roof | None: ...
     def geometry(self, label: str) -> Blocks: ...
+    def texts(self, label: str) -> list[TextRef]: ...
 
 
 class RecordEntityReads(Reads):
@@ -51,7 +57,7 @@ class RecordEntityReads(Reads):
             case EntityKind.WILD_SLOT:
                 return _list_wild_entities(self, map)
             case EntityKind.TEXT:
-                raise ValueError("text is not read as entities")
+                return _list_text_entities(self, map)
             case _:
                 tables: MapTables = self.tables(map)
                 return build_event_entities(tables, kind)
@@ -82,6 +88,20 @@ def _list_wild_entities(records: _RecordReads, map: MapLabel) -> list[Entity]:
     const: MapConst = _find_const(records, map)
     encounters: Encounters = records.wild(const)
     return build_wild_entities(encounters)
+
+
+def _list_text_entities(records: _RecordReads, map: MapLabel) -> list[Entity]:
+    blocks: list[TextRef] = records.texts(map)
+    return [_build_text_entity(block) for block in blocks]
+
+
+def _build_text_entity(block: TextRef) -> Entity:
+    # A label can hold two boxes, so the line a block opens on is part of its
+    # identity.
+    ref: Ref = Ref(TEXT_REF, (block.owner, block.label, block.lineno))
+    values: dict[FieldName, SourceText] = {FieldName("label"): SourceText(block.label),
+                                           FieldName("text"): SourceText(block.prose)}
+    return Entity(EntityKind.TEXT, ref, values)
 
 
 def _find_const(records: _RecordReads, map: MapLabel) -> MapConst:
