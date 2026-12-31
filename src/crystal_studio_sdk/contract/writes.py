@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any, Protocol, runtime_checkable
 
+from .form import Form
+from .intent import Intent
 from .ref import Ref
 
 
@@ -19,6 +21,11 @@ class Writes(Protocol):
     these is not how a write adapter says no — :class:`Refused` is, with the
     reason. Absence is for whole capabilities; a refusal is for one operation.
     """
+
+    def open_form(self, intent: Intent) -> Form:
+        """The form that asks for what the intent needs. Raises :class:`Refused`
+        with the reason where this adapter will not do it."""
+        ...
 
     def adders(self, kind: str) -> tuple:
         """The action classes behind a tab's "Add new…" row. `()` where this
