@@ -73,6 +73,7 @@ SCHEMAS: dict[str, FieldColumns] = {
         "Group", "Roof", "Roof tiles", "Morn / day", "Nite", "⚠ source")),
     "wild_slot": tuple((label, "fixed") for label in (
         "table", "time", "#", "level", "species", "form")),
+    "text": (("label", "fixed"), ("text", "lines")),
 }
 
 #: The fields an entity may be without. Every other field is required.
@@ -85,6 +86,16 @@ OPTIONAL: dict[str, set[str]] = {
 
 READ_ONLY = {"roof", "wild_slot"}
 POSITIONED = ("npc", "trainer", "prop", "warp", "sign", "trigger")
+
+
+_EXPECTED_FAILURES: dict[str, str] = {}
+
+
+def expected_failure(reason: str) -> Callable[[TestFn], TestFn]:
+    def register(fn: TestFn) -> TestFn:
+        _EXPECTED_FAILURES[fn.__name__] = reason
+        return fn
+    return register
 
 
 def need(condition: bool, message: str) -> None:
@@ -248,13 +259,15 @@ def test_the_blocks_are_the_geometry_and_its_refusal_comes_out() -> None:
 
 # --------------------------------------------------------------------------- the schemas
 
-def test_ten_kinds_are_listed_in_tab_order() -> None:
+@expected_failure("text is listed with the other kinds, last")
+def test_eleven_kinds_are_listed_in_tab_order() -> None:
     schemas: tuple[EntitySchema, ...] = build_reader(Records()).list_schemas()
     answered: object = cast(object, schemas)
     need(isinstance(answered, tuple), f"list_schemas() is a {type(answered).__name__}")
     need_equal([str(s.kind) for s in schemas], list(SCHEMAS), "the kinds listed")
 
 
+@expected_failure("text is listed with the other kinds, last")
 def test_fields_are_labelled_and_ordered_as_the_studios_columns() -> None:
     reader: Reads = build_reader(Records())
     for kind, expected in SCHEMAS.items():
@@ -265,6 +278,7 @@ def test_fields_are_labelled_and_ordered_as_the_studios_columns() -> None:
                    f"the number of distinct field names of {kind}")
 
 
+@expected_failure("text is listed with the other kinds, last")
 def test_each_field_has_its_type() -> None:
     reader: Reads = build_reader(Records())
     for kind, expected in SCHEMAS.items():
@@ -273,6 +287,7 @@ def test_each_field_has_its_type() -> None:
         need_equal(found, list(expected), f"the types of {kind}")
 
 
+@expected_failure("text is listed with the other kinds, last")
 def test_only_the_fields_an_entry_may_be_without_are_optional() -> None:
     reader: Reads = build_reader(Records())
     for kind in SCHEMAS:
@@ -281,6 +296,7 @@ def test_only_the_fields_an_entry_may_be_without_are_optional() -> None:
         need_equal(optional, OPTIONAL.get(kind, set()), f"the optional fields of {kind}")
 
 
+@expected_failure("text is listed with the other kinds, last")
 def test_roofs_and_wild_slots_alone_are_read_only() -> None:
     reader: Reads = build_reader(Records())
     for kind in SCHEMAS:
@@ -288,6 +304,7 @@ def test_roofs_and_wild_slots_alone_are_read_only() -> None:
                    f"editable of {kind}")
 
 
+@expected_failure("text is listed with the other kinds, last")
 def test_the_six_kinds_standing_on_a_map_have_a_position() -> None:
     reader: Reads = build_reader(Records())
     for kind in SCHEMAS:
@@ -418,15 +435,13 @@ def test_lists_that_cannot_be_read_are_refused_and_the_rest_still_answers() -> N
         need_equal(len(list_entities(reader, kind)), 1, f"the number of {kind} entities")
 
 
-def test_each_block_of_dialogue_is_a_text_entity_and_text_is_not_listed() -> None:
+def test_each_block_of_dialogue_is_a_text_entity() -> None:
     blocks: list[TextRef] = [
         TextRef(label=".Talk", owner="TownScript", lineno=10, prose="Hi", box="speech"),
         TextRef(label=".Talk", owner="TownScript", lineno=20, prose="Bye\nnow", box="speech"),
         TextRef(label="TownSign", owner="TownSign", lineno=30, prose="TOWN", box="sign")]
     records: Records = Records(texts=blocks)
     reader: Reads = build_reader(records)
-    need("text" not in [str(s.kind) for s in reader.list_schemas()],
-         "list_schemas lists text")
     try:
         found: list[Entity] = list_entities(reader, "text")
     except ValueError as exc:
@@ -608,6 +623,15 @@ def test_there_is_no_reader_of_entities_beside_reads() -> None:
              f"{package.__name__}.__all__ still names EntityReads")
 
 
+@expected_failure("text is a kind to edit, off the grid and never removed")
+def test_text_is_edited_never_deleted_and_stands_on_no_tile() -> None:
+    reader: Reads = build_reader(Records())
+    schema: EntitySchema = read_schema(reader, "text")
+    found: tuple[bool, bool, bool] = (schema.editable, schema.deletable,
+                                      schema.has_position)
+    need_equal(found, (True, False, False), "editable, deletable and placed")
+
+
 # --------------------------------------------------------------------------- runner
 
 def collect_tests() -> list[tuple[str, TestFn]]:
@@ -616,24 +640,35 @@ def collect_tests() -> list[tuple[str, TestFn]]:
             if name.startswith("test_") and callable(fn)]
 
 
-def main() -> int:
+def main(argv: list[str]) -> int:
+    run_markers_ignored: bool = "--runxfail" in argv
     unexpected: int = 0
     for name, fn in collect_tests():
+        reason: str | None = _EXPECTED_FAILURES.get(name)
+        marked: bool = reason is not None and not run_markers_ignored
         try:
             fn()
         except AssertionError as exc:
-            print(f"  FAIL {name}: {exc}")
-            unexpected += 1
+            if marked:
+                print(f"  ok   {name} (expected failure: {reason})")
+            else:
+                print(f"  FAIL {name}: {exc}")
+                unexpected += 1
             continue
         except Exception as exc:
             print(f"  FAIL {name}: {type(exc).__name__}: {exc}")
             unexpected += 1
             continue
-        print(f"  ok   {name}")
+        if marked:
+            print(f"  FAIL {name}: passes while marked as an expected failure; "
+                  "remove its expected_failure decorator")
+            unexpected += 1
+        else:
+            print(f"  ok   {name}")
     print(f"\n{'FAILURES: ' + str(unexpected) if unexpected else 'all ok'}")
     return 1 if unexpected else 0
 
 
 if __name__ == "__main__":
-    exit_code: int = main()
+    exit_code: int = main(sys.argv[1:])
     raise SystemExit(exit_code)
