@@ -117,5 +117,11 @@ _WILD_SLOT: EntitySchema = EntitySchema(EntityKind.WILD_SLOT, (
     _build_fixed_field("form", "form", required=False),
 ), has_position=False, editable=False)
 
+_TEXT: EntitySchema = EntitySchema(EntityKind.TEXT, (
+    _build_fixed_field("label", "label"),
+    _build_field("text", "text", FieldType.LINES),
+), has_position=False, deletable=False)
+
 SCHEMAS: tuple[EntitySchema, ...] = (
-    _MAP, _NPC, _TRAINER, _PROP, _WARP, _SIGN, _TRIGGER, _CONNECTION, _ROOF, _WILD_SLOT)
+    _MAP, _NPC, _TRAINER, _PROP, _WARP, _SIGN, _TRIGGER, _CONNECTION, _ROOF, _WILD_SLOT,
+    _TEXT)
