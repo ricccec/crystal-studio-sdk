@@ -33,7 +33,7 @@ from crystal_studio_sdk.contract import (UNSAID, Attributes, Blocks, Entity,  # 
                                          EntityKind, EntitySchema,
                                          FieldName, Link, MapConst, MapLabel, MapTables,
                                          Npc, Prop, Reads, Ref,
-                                         Roof, Signpost, Trainer, Trigger, Unreadable,
+                                         Roof, Signpost, TextRef, Trainer, Trigger, Unreadable,
                                          Warp, WildMon)
 from crystal_studio_sdk.contract.schema import Field  # noqa: E402
 
@@ -137,6 +137,7 @@ class Records:
     wild: WildTables = field(default_factory=dict[str, MonsByTime])
     roof: Roof | None = None
     geometry: Blocks = field(default_factory=build_blocks)
+    texts: list[TextRef] = field(default_factory=list[TextRef])
     #: Why the event lists cannot be read, or "" when they can.
     tables_refusal: str = ""
     geometry_refusal: str = ""
@@ -172,6 +173,10 @@ class FakeRecords:
     def roof(self, const: str) -> Roof | None:
         need_equal(const, MAP_CONST, "the constant `roof` was asked")
         return self.records.roof
+
+    def texts(self, label: str) -> list[TextRef]:
+        need_equal(label, MAP_LABEL, "the label `texts` was asked")
+        return self.records.texts
 
     def geometry(self, label: str) -> Blocks:
         need_equal(label, MAP_LABEL, "the label `geometry` was asked")
@@ -426,15 +431,38 @@ def test_lists_that_cannot_be_read_are_refused_and_the_rest_still_answers() -> N
         need_equal(len(list_entities(reader, kind)), 1, f"the number of {kind} entities")
 
 
-def test_asking_for_text_is_an_error() -> None:
-    reader: Reads = build_reader(Records())
+@expected_failure("each block of dialogue is read as an entity of its own")
+def test_each_block_of_dialogue_is_a_text_entity_and_text_is_not_listed() -> None:
+    blocks: list[TextRef] = [
+        TextRef(label=".Talk", owner="TownScript", lineno=10, prose="Hi", box="speech"),
+        TextRef(label=".Talk", owner="TownScript", lineno=20, prose="Bye\nnow", box="speech"),
+        TextRef(label="TownSign", owner="TownSign", lineno=30, prose="TOWN", box="sign")]
+    records: Records = Records(texts=blocks)
+    reader: Reads = build_reader(records)
     need("text" not in [str(s.kind) for s in reader.list_schemas()],
          "list_schemas lists text")
     try:
         found: list[Entity] = list_entities(reader, "text")
-    except ValueError:
-        return
-    raise AssertionError(f"list_entities answered {found!r} for text")
+    except ValueError as exc:
+        raise AssertionError(f"text is not read: {exc}") from exc
+    need_equal([(str(e.kind), e.ref, dict(e.values), e.warning) for e in found], [
+        ("text", Ref("text", ("TownScript", ".Talk", 10)),
+         {"label": ".Talk", "text": "Hi"}, ""),
+        ("text", Ref("text", ("TownScript", ".Talk", 20)),
+         {"label": ".Talk", "text": "Bye\nnow"}, ""),
+        ("text", Ref("text", ("TownSign", "TownSign", 30)),
+         {"label": "TownSign", "text": "TOWN"}, ""),
+    ], "the text entities")
+
+
+@expected_failure("a map cannot be deleted, and what stands on one or joins it can")
+def test_every_kind_but_the_map_s_own_can_be_deleted() -> None:
+    records: Records = Records()
+    reader: Reads = build_reader(records)
+    kinds: tuple[str, ...] = ("map", *POSITIONED, "connection")
+    found: dict[str, object] = {
+        kind: getattr(read_schema(reader, kind), "deletable", None) for kind in kinds}
+    need_equal(found, {kind: kind != "map" for kind in kinds}, "deletable by kind")
 
 
 # --------------------------------------------------------------------------- the edges

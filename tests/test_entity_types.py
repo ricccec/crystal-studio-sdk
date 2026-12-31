@@ -149,13 +149,15 @@ def test_a_field_type_is_one_of_five_boxes() -> None:
                        "FIXED": "fixed"}, "the members of FieldType")
 
 
-def test_a_field_is_required_unless_it_says_otherwise() -> None:
+@expected_failure("a field also holds its default, help, note and dialogue box")
+def test_a_field_is_required_and_bare_unless_it_says_otherwise() -> None:
     field_record: Any = fetch_contract_name("schema", "Field")
     field_type: Any = fetch_contract_name("schema", "FieldType")
     need_record(field_record,
-                [("name", MISSING), ("label", MISSING), ("type", MISSING), ("required", True)],
+                [("name", MISSING), ("label", MISSING), ("type", MISSING), ("required", True),
+                 ("default", ""), ("help", ""), ("note", ""), ("box", "speech")],
                 {"name": toolkit_names.FieldName, "label": str, "type": field_type,
-                 "required": bool})
+                 "required": bool, "default": str, "help": str, "note": str, "box": str})
 
 
 def test_a_field_cannot_be_changed_after_it_is_built() -> None:
@@ -163,15 +165,16 @@ def test_a_field_cannot_be_changed_after_it_is_built() -> None:
     need_frozen(field, "label", "Other")
 
 
-def test_a_schema_says_its_kind_fields_position_and_whether_it_is_editable() -> None:
+@expected_failure("a schema also says whether its entries can be deleted")
+def test_a_schema_says_its_kind_fields_position_and_what_may_be_done() -> None:
     schema: Any = fetch_contract_name("schema", "EntitySchema")
     field_record: Any = fetch_contract_name("schema", "Field")
     kind: Any = fetch_contract_name("names", "EntityKind")
     need_record(schema,
                 [("kind", MISSING), ("fields", MISSING), ("has_position", MISSING),
-                 ("editable", True)],
+                 ("editable", True), ("deletable", True)],
                 {"kind": kind, "fields": tuple[field_record, ...], "has_position": bool,
-                 "editable": bool})
+                 "editable": bool, "deletable": bool})
 
 
 def test_a_schema_is_editable_unless_it_says_otherwise() -> None:
@@ -231,15 +234,17 @@ def test_each_question_about_maps_and_entities_has_its_signature() -> None:
 # --------------------------------------------------------------------------- exports
 
 #: Each name of the entity types and their reader that the contract exports, by the module
-#: that defines it. `schema.Field` is not one of them: `contract.Field` is the form field.
+#: that defines it.
 EXPORTED: dict[str, str] = {
     "MapConst": "names", "EntityKind": "names", "FieldName": "names", "SourceText": "names",
-    "FieldValues": "names", "FieldType": "schema", "EntitySchema": "schema",
+    "FieldValues": "names", "Field": "schema", "FieldType": "schema",
+    "EntitySchema": "schema",
     "Entity": "entity", "Reads": "reads",
 }
 
 
-def test_entity_names_are_at_the_contract_and_the_sdk_top_and_field_is_the_forms() -> None:
+@expected_failure("the contract's Field is the schema's field")
+def test_entity_names_are_at_the_contract_and_the_sdk_top() -> None:
     for name, module in EXPORTED.items():
         defined: object = fetch_contract_name(module, name)
         for package in (CONTRACT, SDK):
@@ -247,10 +252,6 @@ def test_entity_names_are_at_the_contract_and_the_sdk_top_and_field_is_the_forms
             need(getattr(package, name, None) is defined,
                  f"{where} is not the object of contract.{module}")
             need(name in package.__all__, f"{where} is missing from __all__")
-    form_field: object = fetch_contract_name("action", "Field")
-    for package in (CONTRACT, SDK):
-        need(getattr(package, "Field", None) is form_field,
-             f"{package.__name__}.Field is not the form field")
 
 
 # --------------------------------------------------------------------------- runner
