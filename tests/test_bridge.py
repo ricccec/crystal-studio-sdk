@@ -235,6 +235,19 @@ def test_a_bridged_result_selects_the_map_the_record_action_selects() -> None:
                "the selected maps")
 
 
+def test_a_result_that_selects_a_map_keeps_its_notes() -> None:
+    class Adding(EchoAction):
+        name = "adding"
+
+        def selects(self) -> str | None:
+            return "NewTown"
+
+    adding: Adding = Adding(TOWN_ID)
+    bridged: Any = build_bridged_action(adding)
+    result: Any = bridged.compute_edits(object())
+    need_equal(result.notes, ["note of adding"], "the notes")
+
+
 def test_a_bridged_action_lets_an_action_error_through() -> None:
     def refuse_to_add(self: EchoAction, root: Path) -> Any:
         raise ActionError("no room for another")
@@ -364,6 +377,11 @@ def test_an_empty_sprite_has_no_note() -> None:
     for values in ({"sprite": ""}, dict[str, str]()):
         found: dict[str, str] = read_notes((CLASS, SPRITE), values)
         need_equal(found, {"cls": "", "sprite": ""}, f"the notes for {values}")
+
+
+def test_a_sprite_of_blanks_has_no_note() -> None:
+    found: dict[str, str] = read_notes((CLASS, SPRITE), {"sprite": "   "})
+    need_equal(found, {"cls": "", "sprite": ""}, "the notes")
 
 
 # ------------------------------------------------------------- the bridged form: answers
